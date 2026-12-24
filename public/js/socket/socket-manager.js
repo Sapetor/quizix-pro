@@ -59,6 +59,7 @@ export class SocketManager {
         this.abortController = new AbortController(); // For cleanup of event listeners
         this._isReconnecting = false; // Guard: prevent session-check during socket reconnects
         this._pendingJoin = null; // In-flight player-join attempt: { pin, playerName, attempts, timerId }
+        this._waitingForHost = false; // The reconnection overlay is up for a dropped host, not for this client
 
         // Cached DOM element references (lazy-loaded)
         this._cachedElements = {};
@@ -261,8 +262,8 @@ export class SocketManager {
         });
 
         // Listen for new games becoming available
-        this.socket.on('game-available', (data) => {
-            logger.debug('New game available:', data);
+        this.socket.on('game-available', () => {
+            logger.debug('New game available');
             // Refresh the active games list (will only have effect if games list is visible)
             this.uiManager.refreshActiveGames();
         });
@@ -270,6 +271,7 @@ export class SocketManager {
         this.socket.on('player-joined', (data) => {
             logger.debug('Player joined:', data);
             this.cancelPendingJoin();
+            this._hideReconnectionOverlay();
             logger.debug('data.players:', data.players);
             logger.debug('data keys:', Object.keys(data));
 
@@ -787,6 +789,7 @@ export class SocketManager {
 
         this.socket.on('host-preparing-new-game', (data) => {
             logger.info('Host is preparing a new game, waiting for migration...');
+            this._hideReconnectionOverlay();
 
             // Stop active game state (timer, sounds)
             this.gameManager.stopTimer();
@@ -855,9 +858,13 @@ export class SocketManager {
             this.gameManager.setPlayerInfo(data.playerName, false);
             this.gameManager.setGamePin(data.gamePin);
             this.currentPlayerName = data.playerName;
-            // A resume after Leave: game-started showed every power-up as unused
+            // After a page reload no game-started arrives; after Leave it arrives
+            // first and shows every power-up as unused
             if (data.powerUps) {
                 this.gameManager.getPowerUpManager?.()?.restoreState({ enabled: true, powerUps: data.powerUps });
+            }
+            if (data.consensusConfig) {
+                this.gameManager.initializeConsensusMode(data.consensusConfig);
             }
 
             // Refresh reconnection data with fresh timestamp
@@ -929,6 +936,8 @@ export class SocketManager {
                     contextEl.textContent = translationManager.getTranslationSync('host_disconnected_waiting')
                         || 'Host disconnected — waiting for reconnection...';
                 }
+                this._waitingForHost = true;
+                this._showReturnButtonLater();
             }
         });
 
@@ -1001,7 +1010,17 @@ export class SocketManager {
         const returnBtn = this._getElement('reconnection-return-btn');
         if (returnBtn) {
             returnBtn.addEventListener('click', () => {
+                const waitingForHost = this._waitingForHost;
                 this._hideReconnectionOverlay();
+                // Not socket.connected: that is also true while this player's own
+                // rejoin is unanswered, and its answer would reopen a game just left.
+                if (waitingForHost) {
+                    // This player is still in the game, so leave it, or the next
+                    // broadcast brings the game back.
+                    this._clearReconnectionData();
+                    this._returnToMenu();
+                    return;
+                }
                 this.gameManager.stopTimer();
                 this.gameManager.resetGameState();
                 this.uiManager.showScreen('main-menu');
@@ -1436,6 +1455,7 @@ export class SocketManager {
         const overlay = this._getElement('reconnection-overlay');
         if (!overlay) return;
         show(overlay);
+        this._waitingForHost = false;
 
         // Populate context from stored reconnection data
         const contextEl = this._getElement('reconnection-context');
@@ -1447,14 +1467,21 @@ export class SocketManager {
             }
         }
 
-        // Show "Return to Menu" button after a delay (give auto-reconnect a chance first)
+        this._showReturnButtonLater();
+    }
+
+    /**
+     * Show the overlay's "Return to Menu" button after a delay (give the
+     * reconnection a chance first)
+     */
+    _showReturnButtonLater() {
         const returnBtn = this._getElement('reconnection-return-btn');
-        if (returnBtn) {
-            hide(returnBtn);
-            this._reconnectionReturnTimeout = setTimeout(() => {
-                show(returnBtn);
-            }, 5000);
-        }
+        if (!returnBtn) return;
+        hide(returnBtn);
+        clearTimeout(this._reconnectionReturnTimeout);
+        this._reconnectionReturnTimeout = setTimeout(() => {
+            show(returnBtn);
+        }, 5000);
     }
 
     /**
@@ -1463,6 +1490,7 @@ export class SocketManager {
     _hideReconnectionOverlay() {
         const overlay = this._getElement('reconnection-overlay');
         if (overlay) hide(overlay);
+        this._waitingForHost = false;
 
         // Clear the delayed "Return to Menu" timeout
         if (this._reconnectionReturnTimeout) {

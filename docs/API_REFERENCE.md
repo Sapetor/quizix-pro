@@ -686,7 +686,7 @@ Host creates a game lobby. Rate limited to 5 per second.
 Game options are top-level keys of `quiz`. All keys except `quiz.title` and `quiz.questions` are optional.
 
 - `hostSessionId` and `hostSessionToken` reuse an existing host session (and the players registered in it). The session is reused only when the socket is the session's current host socket or `hostSessionToken` matches. `hostSessionId` alone is not enough, because players receive it in `session-waiting`.
-- `previousPin` and `migrationToken` move players from a game in pending migration (see `host-starting-new-game`). When the migration started from a host disconnect, the host has no token; the players move only if the reused host session (`hostSessionId` and `hostSessionToken`) was running the game at `previousPin`.
+- `previousPin` and `migrationToken` move players from a game in pending migration (see `host-starting-new-game`). When the migration started from a host disconnect, the host has no token; the players move only if the reused host session (`hostSessionId` and `hostSessionToken`) was running the game at `previousPin`. This also works during the 30-second host-disconnect grace: the old game is ended and its results saved, players get `host-preparing-new-game` and move at once.
 - If this socket already hosts a game, that game is ended (`game-ended` to its room) and deleted.
 
 **Server Response Events:**
@@ -702,7 +702,7 @@ Game options are top-level keys of `quiz`. All keys except `quiz.title` and `qui
   }
   ```
   `hostToken` authenticates `host-rejoin` and grants access to this game's results over HTTP. `hostSessionToken` is required to reuse the host session from another socket. Both are secrets sent only to the host.
-- `game-available` (to every other connected socket): `{ pin, title, questionCount, created }`
+- `game-available` (to every other connected socket): no payload. Clients refetch `GET /api/active-games`, which decides who sees PINs.
 - `error`: Error creating game, e.g. `{ "message": "Failed to create game", "messageKey": "error_failed_create_game" }`
 
 #### Client -> Server: `host-rejoin`
@@ -769,7 +769,7 @@ A device that has a disconnected entry in the game resumes that entry, with its 
 #### Client -> Server: `player-rejoin`
 Rejoin after a reconnect. **Payload:** `{ "pin": "123456", "sessionToken": "..." }`
 
-On success the player gets `rejoin-success` (`{ playerName, score, currentQuestion, gameStatus, sessionToken, gamePin }`), `players-muted`, and the current question, reveal, or final `game-end` as applicable. On failure, including an invalid payload, the player gets `rejoin-failed` (`{ message, messageKey? }`).
+On success the player gets `rejoin-success` (`{ playerName, score, currentQuestion, gameStatus, sessionToken, gamePin, powerUps, consensusConfig }`; the last two are `null` when the game does not use them), `team-score-update` (`{ teamScore }`, consensus mode only), `players-muted`, and the current question, reveal, or final `game-end` as applicable. On failure, including an invalid payload, the player gets `rejoin-failed` (`{ message, messageKey? }`).
 
 #### Client -> Server: `player-change-name`
 **Payload:** `{ "newName": "NewName" }` (1 to 50 characters). On success the player gets `name-changed` (`{ success, oldName, newName }`) and the room gets `player-list-update`.

@@ -92,12 +92,21 @@ class PlayerManagementService {
             questionCount: game.quiz.questions.length,
             manualAdvancement: game.manualAdvancement || false,
             powerUpsEnabled: game.powerUpsEnabled || false,
-            consensusConfig: game.isConsensusMode ? {
-                enabled: true,
-                threshold: game.consensusConfig.threshold,
-                allowChat: game.consensusConfig.allowChat
-            } : null
+            consensusConfig: this._consensusConfigFor(game)
         });
+    }
+
+    /**
+     * Consensus settings for the client, or null when the mode is off.
+     * @param {Object} game - Game instance
+     * @returns {{enabled: boolean, threshold: number, allowChat: boolean}|null}
+     */
+    _consensusConfigFor(game) {
+        return game.isConsensusMode ? {
+            enabled: true,
+            threshold: game.consensusConfig.threshold,
+            allowChat: game.consensusConfig.allowChat
+        } : null;
     }
 
     /**
@@ -223,8 +232,7 @@ class PlayerManagementService {
                 delete returning.removedAt;
                 game.players.set(returning.id, returning);
             }
-            // The client reset its game state on leave (power-up bar, consensus
-            // mode) and rejoin-success does not restore it. Sent first, because
+            // The client reset its game state on leave. Sent first, because
             // game-started clears the question display that question-start fills.
             this._emitGameStarted(socket, game, pin);
             return this.handlePlayerRejoin(
@@ -235,9 +243,12 @@ class PlayerManagementService {
         // Same case-insensitive duplicate check handlePlayerNameChange applies.
         // Two students on the same name are indistinguishable on the roster,
         // leaderboard and export. A removed player's name stays taken, so another
-        // student cannot take over that score by typing the name.
+        // student cannot take over that score by typing the name. This socket's
+        // own lobby entry does not count: the client resends player-join when the
+        // answer is slow.
         const trimmedName = name.trim();
-        const nameTaken = [...game.players.values(), ...game.removedPlayers]
+        const otherPlayers = [...game.players.values()].filter(p => p.id !== socketId);
+        const nameTaken = [...otherPlayers, ...game.removedPlayers]
             .some(p => p.name.toLowerCase() === trimmedName.toLowerCase());
         if (nameTaken) {
             return {
@@ -246,6 +257,9 @@ class PlayerManagementService {
                 messageKey: 'error_name_already_taken'
             };
         }
+
+        // A lobby re-join replaces the entry; free its slot so a full lobby accepts it
+        game.players.delete(socketId);
 
         // Add player to game (returns result object with success/error)
         const addResult = game.addPlayer(socketId, name);
@@ -638,8 +652,14 @@ class PlayerManagementService {
             sessionToken: sessionToken,
             gamePin: pin,
             // This player's own power-up state, so the client does not offer used ones
-            powerUps: foundPlayer.powerUps || null
+            powerUps: foundPlayer.powerUps || null,
+            // A reloaded page never got game-started, which carries this
+            consensusConfig: this._consensusConfigFor(game)
         });
+        // A reloaded page shows a team score of 0 until the next lock otherwise
+        if (game.isConsensusMode) {
+            socket.emit('team-score-update', { teamScore: game.teamScore });
+        }
 
         // Resync the host mute-all override after a reconnect (see handlePlayerJoin).
         socket.emit('players-muted', { muted: !!game.playersMuted });
@@ -959,8 +979,15 @@ class PlayerManagementService {
                 hostSessionId
             });
 
+            // Clears a mute-all left over from the old game (see handlePlayerJoin)
+            socket.emit('players-muted', { muted: !!newGame.playersMuted });
+
             migratedCount++;
         }
+
+        // The host emptied its list on game-created, and each player-joined above
+        // carried only the players moved so far.
+        this._broadcastPlayerList(newGame.pin, newGame, io);
 
         // Clear any pending roster broadcast + disconnect grace timers from old game
         this.clearPendingPlayerListBroadcast(oldGame.pin);

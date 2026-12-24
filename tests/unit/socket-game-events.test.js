@@ -53,6 +53,19 @@ describe('game-events: host-join', () => {
         expect(socket.joinedRooms).toContain('game-123456');
     });
 
+    // GET /api/active-games returns PINs only to signed-in users and direct LAN
+    // clients; this broadcast reaches every connected socket.
+    it('announces a new game without its PIN or title', () => {
+        const { socket, options, h } = setup();
+        options.gameSessionService.findGameByHost.mockReturnValue(null);
+        options.gameSessionService.createGame.mockReturnValue(newGame());
+        options.playerManagementService.createOrGetSession.mockReturnValue({ hostSessionId: 'hs', currentGamePin: null });
+
+        h['host-join']({ quiz: validQuiz });
+
+        expect(socket.broadcastEmits).toEqual([{ event: 'game-available', data: undefined }]);
+    });
+
     it('rejects an invalid payload via validateAndHandle without creating a game', () => {
         const { socket, options, h } = setup();
         h['host-join']({ quiz: { title: '', questions: [] } });

@@ -96,22 +96,32 @@ function registerGameEvents(io, socket, options) {
                 hostToken: game.hostToken
             });
 
-            socket.broadcast.emit('game-available', {
-                pin: game.pin,
-                title: quiz.title,
-                questionCount: quiz.questions.length,
-                created: game.createdAt
-            });
+            // No payload: this reaches every connected socket, and GET
+            // /api/active-games decides who may see PINs. Clients refetch it.
+            socket.broadcast.emit('game-available');
 
             // Migrate players from previous game if applicable
             if (validated.previousPin) {
                 const oldGame = gameSessionService.getGame(validated.previousPin);
+                // A host that dropped never received a migration token, so a
+                // disconnect-originated migration is authenticated by the host
+                // session instead (createOrGetSession checked its token above).
+                // Knowing the PIN alone must not move the players.
+                const sessionValid = previousSessionPin === validated.previousPin;
+
+                // Host back within the 30 s disconnect grace: do now what the grace
+                // timer would do. Only when the old host socket is gone: a second
+                // tab of the same browser sends the same credentials.
+                if (oldGame && oldGame.hostDisconnected && sessionValid && oldGame.gameState !== 'pending-migration') {
+                    gameSessionService.clearHostDisconnectTimer(oldGame.pin);
+                    oldGame.migrationSource = 'disconnect';
+                    gameSessionService.setPendingMigration(oldGame, io);
+                    // Makes the clients stop the running question before player-joined
+                    io.to(`game-${oldGame.pin}`).emit('host-preparing-new-game', { graceMs: 120000 });
+                }
+
                 if (oldGame && oldGame.gameState === 'pending-migration') {
-                    // A host that dropped never received a migration token, so a
-                    // disconnect-originated migration is authenticated by the host
-                    // session instead (createOrGetSession checked its token above).
-                    // Knowing the PIN alone must not move the players.
-                    const tokenValid = (oldGame.migrationSource === 'disconnect' && previousSessionPin === validated.previousPin)
+                    const tokenValid = (oldGame.migrationSource === 'disconnect' && sessionValid)
                         || (validated.migrationToken && validated.migrationToken === oldGame.migrationToken);
 
                     if (tokenValid) {
