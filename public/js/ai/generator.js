@@ -359,16 +359,6 @@ export class AIQuestionGenerator {
 
         this.requestedQuestionCount = questionCount;
 
-        if (aiProviderService.requiresApiKey(provider)) {
-            const apiKey = await secureStorage.getSecureItem(`api_key_${provider}`);
-            if (!apiKey || apiKey.trim().length === 0) {
-                logger.warn(`Missing or empty API key for provider: ${provider}`);
-                this.showApiKeyErrorPopup(provider, 'missing');
-                this.isGenerating = false;
-                return;
-            }
-        }
-
         const generateBtn = dom.get('generate-questions');
         const statusDiv = dom.get('generation-status');
 
@@ -473,8 +463,19 @@ export class AIQuestionGenerator {
      * @returns {boolean} False when nothing was shown and a retry may help
      */
     showProviderError(provider, error) {
+        if (error.messageKey === 'error_api_key_required') {
+            this.showApiKeyErrorPopup(provider, 'missing');
+            return true;
+        }
+        if (error.messageKey === 'error_auth_required') {
+            this.showApiKeyErrorPopup(provider, 'signin');
+            return true;
+        }
+
         switch (error.status) {
+            case 400:
             case 401:
+            case 403:
                 this.showApiKeyErrorPopup(provider, 'invalid', error.message);
                 return true;
             case 402:
@@ -853,6 +854,12 @@ export class AIQuestionGenerator {
         } else if (errorType === 'missing') {
             title = 'API Key Required';
             message = `Please enter your API key for ${providerName}`;
+            icon = '\uD83D\uDD11';
+        } else if (errorType === 'signin') {
+            title = 'Sign In Required';
+            message = aiProviderService.requiresApiKey(provider)
+                ? `Sign in to use the server's key for ${providerName}, or enter your own API key.`
+                : `Sign in to use ${providerName} on this server.`;
             icon = '\uD83D\uDD11';
         } else {
             title = `${providerName} Error`;

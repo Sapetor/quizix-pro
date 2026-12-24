@@ -530,14 +530,15 @@ export class AIQuestionPreview {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 prompt: prompt,
-                apiKey: apiKey,
+                apiKey: apiKey || undefined,
                 numQuestions: 1,
                 model: selectedModel
             })
         });
 
         if (!response.ok) {
-            throw new Error(`Claude API error: ${response.status}`);
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.error || `Claude API error: ${response.status}`);
         }
 
         const data = await response.json();

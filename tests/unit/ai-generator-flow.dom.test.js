@@ -6,7 +6,7 @@
  * and toasts are replaced.
  */
 
-const { claudeGenerateSchema, openaiGenerateSchema } = require('../../services/validation-schemas.js');
+const { claudeGenerateSchema, geminiGenerateSchema, openaiGenerateSchema } = require('../../services/validation-schemas.js');
 
 const mockKeys = {};
 jest.mock('../../public/js/services/secure-storage-service.js', () => {
@@ -325,4 +325,81 @@ test('OpenAI questions are requested through the server', async () => {
     expect(requests[0].url).toBe('http://localhost/api/openai/generate');
     expect(openaiGenerateSchema.parse(requests[0].body)).toMatchObject({ apiKey: 'sk-browser', model: 'gpt-4o-mini' });
     expect(quizManager.added).toEqual(['typed']);
+});
+
+describe('no key in the browser', () => {
+    const popup = () => byId('simple-error-modal')?.textContent ?? '';
+    const SCHEMAS = { claude: claudeGenerateSchema, gemini: geminiGenerateSchema, openai: openaiGenerateSchema };
+
+    beforeEach(() => { delete mockKeys.api_key_claude; });
+
+    test.each(['claude', 'gemini', 'openai'])('%s: the request goes to the server without a key', async (provider) => {
+        byId('ai-provider').value = provider;
+        type('A text about volcanoes');
+        respond = () => reply(400, { error: 'API key is required', messageKey: 'error_api_key_required' });
+        await generate();
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0].body).not.toHaveProperty('apiKey');
+        expect(SCHEMAS[provider].safeParse(requests[0].body).success).toBe(true);
+        expect(popup()).toContain('API Key Required');
+    });
+
+    test('questions are generated when the server uses its own key', async () => {
+        type('A text about volcanoes');
+        await generate();
+
+        expect(quizManager.added).toEqual(['typed']);
+        expect(popup()).toBe('');
+    });
+
+    test.each(['claude', 'gemini', 'openai', 'ollama'])('%s: a sign-in message is shown when the server asks for one', async (provider) => {
+        byId('ai-provider').value = provider;
+        type('A text about volcanoes');
+        respond = () => reply(401, { error: 'Authentication required', messageKey: 'error_auth_required' });
+        await generate();
+
+        expect(requests).toHaveLength(1);
+        expect(popup()).toContain('Sign In Required');
+        expect(popup()).not.toContain('Invalid');
+    });
+
+    test('a spreadsheet run stops at its first batch with the same messages', async () => {
+        await uploadSheet('first.xlsx', sheet('First', 12));
+        respond = () => reply(401, { error: 'Authentication required', messageKey: 'error_auth_required' });
+        await generate();
+        expect(requests).toHaveLength(1);
+        expect(popup()).toContain('Sign In Required');
+
+        respond = () => reply(400, { error: 'API key is required', messageKey: 'error_api_key_required' });
+        await generate();
+        expect(requests).toHaveLength(2);
+        expect(popup()).toContain('API Key Required');
+
+        // Nothing was generated, so the file is still there for another try
+        respond = (_url, body) => claudeReply(body);
+        await generate();
+        expect(quizManager.added).toEqual(names('First', 12));
+        expect(generator.batchInfo).toBeNull();
+    });
+
+    test.each([
+        [400, 'Invalid request. Please check your input'],
+        [401, 'Invalid Claude API key'],
+        [403, 'Claude API access forbidden']
+    ])('status %i is shown and not retried', async (status, message) => {
+        type('A text about volcanoes');
+        respond = () => reply(status, { error: message, messageKey: 'error_x' });
+        await generate();
+
+        expect(requests).toHaveLength(1);
+        expect(popup()).toContain(message);
+    });
+
+    test('regenerating one Claude question sends no empty key either', async () => {
+        type('A text about volcanoes');
+        await generator.questionPreview.regenerateWithClaude('Generate exactly ONE question', 'multiple-choice').catch(() => {});
+
+        expect(requests[0].body).not.toHaveProperty('apiKey');
+    });
 });

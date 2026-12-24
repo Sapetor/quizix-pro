@@ -35,7 +35,9 @@ export class AIBatchProcessor {
         }
 
         const { totalBatches, totalQuestions } = batchInfo;
+        const provider = document.getElementById('ai-provider')?.value || 'ollama';
         let added = 0;
+        let keepFile = false;
 
         try {
             for (; batchInfo.currentBatch <= totalBatches; batchInfo.currentBatch++) {
@@ -43,7 +45,7 @@ export class AIBatchProcessor {
                     // Add delay between batches to be respectful to APIs
                     await new Promise(resolve => setTimeout(resolve, BATCH_DELAY_MS));
                 }
-                const addedInBatch = await this.processBatch(batchInfo);
+                const addedInBatch = await this.processBatch(batchInfo, provider);
                 if (addedInBatch === null) return;
                 added += addedInBatch;
             }
@@ -51,10 +53,17 @@ export class AIBatchProcessor {
             this.playCompletionChime();
             this.generator.closeModalMethod();
             showAlert(`All ${totalBatches} batches completed! ${added} of ${totalQuestions} questions generated successfully.`, 'success');
+        } catch (error) {
+            logger.error(`Batch ${batchInfo.currentBatch} failed:`, error);
+            if (!this.generator.showProviderError(provider, error)) {
+                showAlert(`Batch ${batchInfo.currentBatch} failed: ${error.message}`);
+            }
+            // Nothing was generated yet: the user can enter a key or sign in and start again
+            keepFile = Boolean(error.noKey) && batchInfo.currentBatch === 1;
         } finally {
             // Unless the user has already put in other content, drop the spreadsheet.
             // Its text goes too: it is only the first batch.
-            if (this.generator.batchInfo === batchInfo) {
+            if (this.generator.batchInfo === batchInfo && !keepFile) {
                 this.generator.clearBatch();
                 const content = document.getElementById('source-content');
                 const fileInput = document.getElementById('content-file');
@@ -68,9 +77,10 @@ export class AIBatchProcessor {
     /**
      * Generate the questions of the current batch and add them to the quiz
      * @param {Object} batchInfo - Batch info of the running file
+     * @param {string} provider - Provider key
      * @returns {Promise<number|null>} - Number of questions added, null when the run has to stop
      */
-    async processBatch(batchInfo) {
+    async processBatch(batchInfo, provider) {
         const { totalBatches, currentBatch, originalData, filename, batchSize, totalQuestions } = batchInfo;
 
         const statusText = document.getElementById('generation-status')?.querySelector('span');
@@ -93,7 +103,6 @@ export class AIBatchProcessor {
         logger.debug(`Batch ${currentBatch} structured text length:`, structuredText.length);
 
         // Get form values
-        const provider = document.getElementById('ai-provider')?.value || 'ollama';
         const difficulty = document.getElementById('difficulty-level')?.value || 'medium';
         const selectedTypes = ['multiple-choice']; // Default for Excel conversion
 
@@ -101,16 +110,7 @@ export class AIBatchProcessor {
         this.generator.requestedQuestionCount = questionCount;
         const prompt = this.generator.buildPrompt(structuredText, questionCount, difficulty, selectedTypes);
 
-        let questions;
-        try {
-            questions = await this.generateWithProvider(provider, prompt);
-        } catch (error) {
-            logger.error(`Batch ${currentBatch} failed:`, error);
-            if (!this.generator.showProviderError(provider, error)) {
-                showAlert(`Batch ${currentBatch} failed: ${error.message}`);
-            }
-            return null;
-        }
+        const questions = await this.generateWithProvider(provider, prompt);
 
         if (!questions || questions.length === 0) {
             showAlert(`Batch ${currentBatch} generated no questions`, 'warning');

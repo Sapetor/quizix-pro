@@ -64,12 +64,17 @@ const keyErrorMessages = (name) => ({
  * @param {Response} response - Failed response
  * @param {string} name - Provider name for the message
  * @param {Object} messages - Messages by status; other statuses show the server's error
- * @returns {Promise<Error>} Error with the response's `status`
+ * @returns {Promise<Error>} Error with the response's `status`, the server's `messageKey`, and `noKey`
+ *          when the server has no key for this user
  */
 async function requestError(response, name, messages) {
     const body = await response.json().catch(() => ({}));
-    const message = messages[response.status] || `${name} error (${response.status}): ${body.error || response.statusText}`;
-    return Object.assign(new Error(message), { status: response.status });
+    // The server itself asks for a key or a sign-in; the provider was not reached
+    const noKey = ['error_api_key_required', 'error_auth_required'].includes(body.messageKey);
+    const message = noKey
+        ? body.error
+        : messages[response.status] || `${name} error (${response.status}): ${body.error || response.statusText}`;
+    return Object.assign(new Error(message), { status: response.status, messageKey: body.messageKey, noKey });
 }
 
 export class AIProviderService {
@@ -259,7 +264,7 @@ export class AIProviderService {
             },
             body: JSON.stringify({
                 prompt: prompt,
-                apiKey: apiKey,
+                apiKey: apiKey || undefined, // left out: the server decides about its own key
                 numQuestions: options.numQuestions || 5,
                 model: selectedModel,
                 contentFlags: options.contentFlags || null
@@ -313,7 +318,7 @@ export class AIProviderService {
             },
             body: JSON.stringify({
                 prompt: prompt,
-                apiKey: apiKey,
+                apiKey: apiKey || undefined,
                 numQuestions: options.numQuestions || 5,
                 model: selectedModel,
                 contentFlags: options.contentFlags || null
