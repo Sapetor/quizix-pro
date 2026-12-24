@@ -702,7 +702,7 @@ Game options are top-level keys of `quiz`. All keys except `quiz.title` and `qui
   }
   ```
   `hostToken` authenticates `host-rejoin` and grants access to this game's results over HTTP. `hostSessionToken` is required to reuse the host session from another socket. Both are secrets sent only to the host.
-- `game-available` (to every other connected socket): `{ pin, title, questionCount, created }`
+- `game-available` (to every other connected socket): no payload. Clients refetch `GET /api/active-games`, which decides who sees PINs.
 - `error`: Error creating game, e.g. `{ "message": "Failed to create game", "messageKey": "error_failed_create_game" }`
 
 #### Client -> Server: `host-rejoin`

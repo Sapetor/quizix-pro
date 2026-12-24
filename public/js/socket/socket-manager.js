@@ -261,8 +261,8 @@ export class SocketManager {
         });
 
         // Listen for new games becoming available
-        this.socket.on('game-available', (data) => {
-            logger.debug('New game available:', data);
+        this.socket.on('game-available', () => {
+            logger.debug('New game available');
             // Refresh the active games list (will only have effect if games list is visible)
             this.uiManager.refreshActiveGames();
         });

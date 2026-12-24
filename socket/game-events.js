@@ -96,12 +96,9 @@ function registerGameEvents(io, socket, options) {
                 hostToken: game.hostToken
             });
 
-            socket.broadcast.emit('game-available', {
-                pin: game.pin,
-                title: quiz.title,
-                questionCount: quiz.questions.length,
-                created: game.createdAt
-            });
+            // No payload: this reaches every connected socket, and GET
+            // /api/active-games decides who may see PINs. Clients refetch it.
+            socket.broadcast.emit('game-available');
 
             // Migrate players from previous game if applicable
             if (validated.previousPin) {
