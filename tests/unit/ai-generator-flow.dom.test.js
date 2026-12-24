@@ -303,6 +303,16 @@ describe('provider errors', () => {
         expect(document.body.style.overflow).toBe('');
     });
 
+    test('gemini: a reply without text gives a readable error', async () => {
+        mockKeys.api_key_gemini = 'k';
+        byId('ai-provider').value = 'gemini';
+        type('A text about volcanoes');
+        respond = () => reply(200, { candidates: [{ content: { role: 'model' }, finishReason: 'MAX_TOKENS' }] });
+        await generate();
+
+        expect(popup()).toContain('No content received from Gemini API');
+    });
+
     test('a spreadsheet batch shows the error of the server', async () => {
         mockKeys.api_key_gemini = 'k';
         byId('ai-provider').value = 'gemini';

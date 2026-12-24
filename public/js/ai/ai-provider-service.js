@@ -340,7 +340,7 @@ export class AIProviderService {
         // For thinking models (Gemini 2.5+, 3.x), the response may contain
         // multiple parts: thought parts (with thought:true) and the actual output.
         // We need the last non-thought part, not parts[0] which is the thinking.
-        const parts = data.candidates[0].content.parts;
+        const parts = data.candidates[0].content.parts || []; // none when thinking used up the output limit
         let content = null;
         for (let i = parts.length - 1; i >= 0; i--) {
             if (!parts[i].thought && parts[i].text) {
