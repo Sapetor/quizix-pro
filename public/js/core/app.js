@@ -687,6 +687,14 @@ export class QuizGame {
             }
         };
 
+        const settings = this.quizManager.collectSettings();
+        if (settings.consensusMode) {
+            quizData.quiz.consensusMode = true;
+            quizData.quiz.consensusThreshold = settings.consensusThreshold;
+            quizData.quiz.discussionTime = settings.discussionTime;
+            quizData.quiz.allowChat = settings.allowChat;
+        }
+
         // Create game through socket
         logger.debug('About to call createGame with data:', quizData);
         try {
