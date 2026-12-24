@@ -67,6 +67,7 @@ export class ResultsViewer {
     constructor() {
         this.filteredResults = null;
         this.currentDetailResult = null;
+        this.listShown = false; // list or error rendered since the last loadResults()
 
         // Store modal binding handlers for cleanup
         this.modalHandlers = {
@@ -124,7 +125,11 @@ export class ResultsViewer {
     onResultsUpdated(results) {
         this.filteredResults = [...results];
         this.updateSummaryStats();
-        this.filterResults();
+        if (results.length === 0) {
+            this.renderResults(); // filterResults() leaves the list alone when there is nothing to filter
+        } else {
+            this.filterResults();
+        }
     }
 
     onResultDeleted(filename) {
@@ -247,9 +252,16 @@ export class ResultsViewer {
     // ========================================
 
     async loadResults() {
+        this.listShown = false;
         try {
             const results = await resultsManagerService.fetchResults();
             logger.debug(`Loaded ${results.length} results`);
+            // A request ends with a service event that has already filled the
+            // list (or shown an error); a cached return sends no event.
+            if (!this.listShown) {
+                this.hideLoading();
+                this.onResultsUpdated(results);
+            }
         } catch (error) {
             logger.error('Error loading results:', error);
             // No host token and not signed in: say so instead of leaving the
@@ -291,6 +303,7 @@ export class ResultsViewer {
     }
 
     showError(message) {
+        this.listShown = true;
         const resultsList = dom.get('results-list');
         if (resultsList) {
             resultsList.innerHTML = `
@@ -344,6 +357,7 @@ export class ResultsViewer {
     }
 
     renderResults() {
+        this.listShown = true;
         const resultsList = dom.get('results-list');
         if (!resultsList) return;
 
