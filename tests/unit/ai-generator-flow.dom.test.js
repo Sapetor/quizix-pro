@@ -256,6 +256,17 @@ describe('question count sent to the server', () => {
         expect(quizManager.added).toEqual(names('Big', 57));
     });
 
+    test('batches start slowly enough for the 10 requests per minute of the server', async () => {
+        await uploadSheet('big.xlsx', sheet('Big', 110));
+        global.setTimeout.mockClear();
+        await generate();
+
+        const pauses = global.setTimeout.mock.calls.map(([, ms]) => ms).filter(ms => ms >= 1000);
+        expect(quizManager.added).toHaveLength(110);
+        expect(pauses).toHaveLength(10);
+        expect(Math.min(...pauses)).toBeGreaterThan(6000);
+    });
+
     test('the final message counts the questions that were added', async () => {
         await uploadSheet('big.xlsx', sheet('Big', 12));
         respond = (_url, body) => reply(200, { content: [{ text: JSON.stringify(questionsFor(body).slice(1)) }] });

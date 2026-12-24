@@ -9,8 +9,11 @@ import { logger } from '../core/config.js';
 import { showAlert } from '../utils/translation-manager.js';
 import { unifiedErrorHandler as errorHandler } from '../utils/unified-error-handler.js';
 
-/** Pause between two batches */
+/** Shortest pause between two batches */
 const BATCH_DELAY_MS = 2000;
+
+/** Shortest time between two batch starts: the server allows 10 AI requests per minute */
+const BATCH_INTERVAL_MS = 7000;
 
 /**
  * AIBatchProcessor class handles batch processing of AI-generated questions
@@ -38,13 +41,16 @@ export class AIBatchProcessor {
         const provider = document.getElementById('ai-provider')?.value || 'ollama';
         let added = 0;
         let keepFile = false;
+        let batchStartedAt = 0;
 
         try {
             for (; batchInfo.currentBatch <= totalBatches; batchInfo.currentBatch++) {
                 if (batchInfo.currentBatch > 1) {
                     // Add delay between batches to be respectful to APIs
-                    await new Promise(resolve => setTimeout(resolve, BATCH_DELAY_MS));
+                    const delay = Math.max(BATCH_DELAY_MS, batchStartedAt + BATCH_INTERVAL_MS - Date.now());
+                    await new Promise(resolve => setTimeout(resolve, delay));
                 }
+                batchStartedAt = Date.now();
                 const addedInBatch = await this.processBatch(batchInfo, provider);
                 if (addedInBatch === null) return;
                 added += addedInBatch;
