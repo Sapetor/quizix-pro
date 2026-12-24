@@ -7,6 +7,10 @@
 import { logger } from '../core/config.js';
 import { unifiedErrorHandler as errorHandler } from '../utils/unified-error-handler.js';
 
+// Option limits of the save schema (services/validation-schemas.js)
+const MAX_CHOICE_OPTIONS = 6;
+const MAX_ORDERING_OPTIONS = 8;
+
 export class AIQuestionValidator {
     constructor() {
         this.requestedQuestionCount = 1;
@@ -357,8 +361,8 @@ export class AIQuestionValidator {
         // 3. Type-specific validation & auto-fix
         switch (question.type) {
             case 'multiple-choice': {
-                // Letter correctAnswer ("A"-"F") → index
-                if (typeof question.correctAnswer === 'string' && /^[A-Fa-f]$/.test(question.correctAnswer)) {
+                // Letter correctAnswer → index (bounds are checked below)
+                if (typeof question.correctAnswer === 'string' && /^[A-Za-z]$/.test(question.correctAnswer)) {
                     question.correctAnswer = question.correctAnswer.toUpperCase().charCodeAt(0) - 65;
                 }
 
@@ -381,15 +385,12 @@ export class AIQuestionValidator {
                     }
                 }
 
-                // Truncate to 4 if > 4
-                if (question.options.length > 4) {
-                    question.options = question.options.slice(0, 4);
-                    if (typeof question.correctAnswer === 'number' && question.correctAnswer >= 4) {
-                        question.correctAnswer = 0;
-                    }
+                if (question.options.length > MAX_CHOICE_OPTIONS) {
+                    const kept = this._limitOptions(question, MAX_CHOICE_OPTIONS, [question.correctAnswer]);
+                    question.correctAnswer = kept.indexOf(question.correctAnswer);
                 }
 
-                // Validate correctAnswer is integer 0-3 and in bounds
+                // Validate correctAnswer is an integer and in bounds
                 if (typeof question.correctAnswer !== 'number' || !Number.isInteger(question.correctAnswer) ||
                     question.correctAnswer < 0 || question.correctAnswer >= question.options.length) {
                     issues.push('invalid correctAnswer for multiple-choice');
@@ -441,10 +442,15 @@ export class AIQuestionValidator {
                 }
 
                 // Letter answers → indices
-                if (typeof question.correctAnswers[0] === 'string' && /^[A-Fa-f]$/.test(question.correctAnswers[0])) {
+                if (typeof question.correctAnswers[0] === 'string' && /^[A-Za-z]$/.test(question.correctAnswers[0])) {
                     question.correctAnswers = question.correctAnswers.map(
                         letter => letter.toUpperCase().charCodeAt(0) - 65
                     );
+                }
+
+                if (question.options.length > MAX_CHOICE_OPTIONS) {
+                    const kept = this._limitOptions(question, MAX_CHOICE_OPTIONS, question.correctAnswers);
+                    question.correctAnswers = question.correctAnswers.map(idx => kept.indexOf(idx));
                 }
 
                 // Validate all indices in bounds
@@ -488,6 +494,7 @@ export class AIQuestionValidator {
                     // AI listed options in correct order and omitted correctOrder.
                     // Generate identity mapping — options stay in correct order for the editor.
                     // The player renderer (renderPlayerOptions) shuffles independently.
+                    this._limitOptions(question, MAX_ORDERING_OPTIONS);
                     question.correctOrder = question.options.map((_, i) => i);
                     break;
                 }
@@ -505,6 +512,12 @@ export class AIQuestionValidator {
                 }
                 if (!allValid) {
                     issues.push('correctOrder must be a valid permutation (unique indices 0 to N-1)');
+                    break;
+                }
+
+                if (n > MAX_ORDERING_OPTIONS) {
+                    this._limitOptions(question, MAX_ORDERING_OPTIONS);
+                    question.correctOrder = question.correctOrder.filter(idx => idx < MAX_ORDERING_OPTIONS);
                 }
                 break;
             }
@@ -526,6 +539,25 @@ export class AIQuestionValidator {
 
         return { valid: issues.length === 0, question, issues };
     }
+
+    /**
+     * Cut a question's options to `max`, dropping options that are not correct first.
+     * The remaining options keep their order.
+     * @param {Object} question - Question object (options replaced in place)
+     * @param {number} max - Number of options to keep
+     * @param {Array} correct - Indices of the correct options
+     * @returns {number[]} Original indices of the kept options, in their new order
+     */
+    _limitOptions(question, max, correct = []) {
+        const indices = question.options.map((_, i) => i);
+        const kept = [
+            ...indices.filter(i => correct.includes(i)),
+            ...indices.filter(i => !correct.includes(i))
+        ].slice(0, max).sort((a, b) => a - b);
+        question.options = kept.map(i => question.options[i]);
+        return kept;
+    }
+
     /**
      * Check if a question's text complies with expected formatting.
      * Returns an array of warning strings (empty = compliant).
