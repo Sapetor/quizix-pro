@@ -358,6 +358,7 @@ describe('client/server answer formatting parity', () => {
         ['out-of-range index', 9, MC_QUESTION],
         ['ordering sequence', [2, 0, 1], ORDERING_QUESTION],
         ['multiple-correct set', [0, 2], MULTI_QUESTION],
+        ['multiple-correct set stored out of order', [2, 0], MULTI_QUESTION],
         ['numeric literal', 42, { type: 'numeric' }]
     ];
 

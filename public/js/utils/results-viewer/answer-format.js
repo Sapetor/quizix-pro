@@ -46,7 +46,9 @@ export function formatAnswerLabel(value, question) {
     if (Array.isArray(value)) {
         if (value.length === 0) return getTranslation('no_answer');
         const separator = question?.type === 'ordering' ? ORDER_SEPARATOR : ', ';
-        return value.map(item => formatAnswerComponent(item, options)).join(separator);
+        // A multiple-correct answer is a set: one label whatever the stored order
+        const items = question?.type === 'multiple-correct' ? [...value].sort((a, b) => a - b) : value;
+        return items.map(item => formatAnswerComponent(item, options)).join(separator);
     }
 
     if (typeof value === 'boolean') {
@@ -102,6 +104,9 @@ export function resolveCorrectAnswerLabel(question) {
 /**
  * Normalize one saved answer slot.
  *
+ * With shuffled options `answer` is a position on that player's screen, and
+ * `translatedAnswer` is the index in the quiz's own option order.
+ *
  * A slot holds either a graded record ({ answer, isCorrect, points, timeMs }) or
  * nothing at all — players who never reached a question leave a `null`. The
  * verdict is whatever the server recorded during the game; nothing here re-grades
@@ -119,7 +124,7 @@ export function normalizeAnswerRecord(raw) {
     }
 
     return {
-        value: raw.answer,
+        value: raw.translatedAnswer ?? raw.answer,
         isCorrect: Boolean(raw.isCorrect),
         isPoll: raw.isPoll === true,
         points: raw.points || 0,

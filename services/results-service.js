@@ -642,7 +642,9 @@ class ResultsService {
         if (Array.isArray(value)) {
             if (value.length === 0) return 'No Answer';
             const separator = question?.type === 'ordering' ? ' → ' : ', ';
-            return value.map(component).join(separator);
+            // A multiple-correct answer is a set: one label whatever the stored order
+            const items = question?.type === 'multiple-correct' ? [...value].sort((a, b) => a - b) : value;
+            return items.map(component).join(separator);
         }
 
         return component(value);
