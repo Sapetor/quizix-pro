@@ -111,6 +111,9 @@ function registerPlayerEvents(io, socket, options) {
             if (playerData) {
                 const game = gameSessionService.getGame(playerData.gamePin);
                 playerManagementService.handlePlayerDisconnect(socket.id, game, io, true);
+                // Otherwise question-start and the like still reach this socket
+                // and put the player back on the game screen
+                socket.leave(`game-${playerData.gamePin}`);
                 logger.info(`Player ${playerData.name} left game ${playerData.gamePin} intentionally`);
             }
         } catch (error) {

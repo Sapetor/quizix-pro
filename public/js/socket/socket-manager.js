@@ -270,6 +270,7 @@ export class SocketManager {
         this.socket.on('player-joined', (data) => {
             logger.debug('Player joined:', data);
             this.cancelPendingJoin();
+            this._hideReconnectionOverlay();
             logger.debug('data.players:', data.players);
             logger.debug('data keys:', Object.keys(data));
 
@@ -787,6 +788,7 @@ export class SocketManager {
 
         this.socket.on('host-preparing-new-game', (data) => {
             logger.info('Host is preparing a new game, waiting for migration...');
+            this._hideReconnectionOverlay();
 
             // Stop active game state (timer, sounds)
             this.gameManager.stopTimer();
@@ -929,6 +931,7 @@ export class SocketManager {
                     contextEl.textContent = translationManager.getTranslationSync('host_disconnected_waiting')
                         || 'Host disconnected — waiting for reconnection...';
                 }
+                this._showReturnButtonLater();
             }
         });
 
@@ -1002,6 +1005,13 @@ export class SocketManager {
         if (returnBtn) {
             returnBtn.addEventListener('click', () => {
                 this._hideReconnectionOverlay();
+                if (this.socket.connected) {
+                    // Waiting for a dropped host: this player is still in the game,
+                    // so leave it, or the next broadcast brings the game back.
+                    this._clearReconnectionData();
+                    this._returnToMenu();
+                    return;
+                }
                 this.gameManager.stopTimer();
                 this.gameManager.resetGameState();
                 this.uiManager.showScreen('main-menu');
@@ -1447,14 +1457,21 @@ export class SocketManager {
             }
         }
 
-        // Show "Return to Menu" button after a delay (give auto-reconnect a chance first)
+        this._showReturnButtonLater();
+    }
+
+    /**
+     * Show the overlay's "Return to Menu" button after a delay (give the
+     * reconnection a chance first)
+     */
+    _showReturnButtonLater() {
         const returnBtn = this._getElement('reconnection-return-btn');
-        if (returnBtn) {
-            hide(returnBtn);
-            this._reconnectionReturnTimeout = setTimeout(() => {
-                show(returnBtn);
-            }, 5000);
-        }
+        if (!returnBtn) return;
+        hide(returnBtn);
+        clearTimeout(this._reconnectionReturnTimeout);
+        this._reconnectionReturnTimeout = setTimeout(() => {
+            show(returnBtn);
+        }, 5000);
     }
 
     /**
