@@ -35,7 +35,7 @@ describe('restoring the autosaved draft', () => {
     function loadPage() {
         document.querySelectorAll('.modal').forEach(m => m.remove());
         document.body.innerHTML = `
-            <button id="host-btn"></button><input id="quiz-title">
+            <button id="host-btn"></button><div id="host-screen"><input id="quiz-title"></div>
             <div id="questions-container"></div>
             <input type="checkbox" id="use-global-time"><input type="number" id="global-time-limit" value="20">
             <input type="checkbox" id="manual-advancement"><input type="checkbox" id="consensus-mode">`;
@@ -188,5 +188,20 @@ describe('restoring the autosaved draft', () => {
         document.removeEventListener('editorAutosaveDone', saved);
         expect(stored()).toBeNull();
         expect(saved).toHaveBeenCalledTimes(1); // the header stamp still updates
+    });
+
+    test('an edit made while the save is under way stays in the draft', async () => {
+        await manager.populateQuizBuilder({ title: 'Draft', questions: [QUESTIONS[2]] });
+        await settle();
+        manager.pendingSave = { title: 'Draft', questions: manager.collectQuestions(), settings: {}, filename: null };
+        jest.spyOn(APIHelper, 'fetchAPI').mockImplementation(async () => {
+            document.querySelector('.question-text').value = 'Edited';
+            manager.scheduleAutoSave();
+            return { ok: true, status: 200, json: async () => ({ filename: 'd.json', title: 'Draft' }) };
+        });
+
+        await manager.confirmSave('');
+        await jest.advanceTimersByTimeAsync(60000);
+        expect(stored().questions[0].question).toBe('Edited');
     });
 });

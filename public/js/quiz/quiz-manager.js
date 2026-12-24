@@ -619,10 +619,14 @@ export class QuizManager {
                         }
                         await this.fileManager.registerNewQuiz(data.filename, savedTitle);
                     }
-                    // The work is on the server now, so the draft is not needed
                     clearTimeout(this.autoSaveTimeout);
-                    removeItem('quizAutoSave');
-                    document.dispatchEvent(new CustomEvent('editorAutosaveDone', { detail: { saved: true } }));
+                    if (JSON.stringify(this.collectQuestions()) === JSON.stringify(questions)) {
+                        // The work is on the server now, so the draft is not needed
+                        removeItem('quizAutoSave');
+                        document.dispatchEvent(new CustomEvent('editorAutosaveDone', { detail: { saved: true } }));
+                    } else {
+                        this.autoSaveQuiz(); // edited while the request was under way
+                    }
                 } else {
                     let errorMsg = data.error || data.message || translationManager.getTranslationSync('failed_save_quiz');
                     // A schema refusal lists the fields: "questions.1.timeLimit" -> "Question 2 timeLimit"
