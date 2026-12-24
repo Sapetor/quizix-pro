@@ -23,6 +23,15 @@ const BATCH_SIZES = {
     'gemini': 10
 };
 
+/**
+ * Headers of the correct and of the wrong answer columns. Only words that name a
+ * column may come first, because the first row of a sheet without headers can be a
+ * question or an option: "Which one is correct?", "All are correct".
+ */
+const HEADER_PREFIX = '^\\W*(?:(?:the|is|answer|option|choice|letter|index|number|la|respuesta|opci[oó]n|alternativa|letra|n[uú]mero|[ií]ndice)\\W+)*';
+const CORRECT_HEADER = new RegExp(HEADER_PREFIX + 'correct', 'i');
+const WRONG_HEADER = new RegExp(HEADER_PREFIX + '(?:incorrect|wrong|distractor)', 'i');
+
 /** Text of a cell. 0 and FALSE are values; only empty cells give ''. */
 const cellText = (cell) => (cell === null || cell === undefined ? '' : String(cell).trim());
 
@@ -126,13 +135,14 @@ export class ExcelQuestionParser {
 
                 if (headerLower.includes('question') || headerLower.includes('pregunta')) {
                     questionCol = index;
-                } else if (headerLower.includes('correct') && !headerLower.includes('incorrect')) {
+                } else if (CORRECT_HEADER.test(headerLower)) {
                     correctAnswerCol = index;
+                } else if (WRONG_HEADER.test(headerLower)) {
+                    answerCols.push(index);
                 } else if (headerLower.includes('answer') || headerLower.includes('respuesta')) {
                     answerCols.push(index);
                     answerHeaders.push(index);
-                } else if (headerLower.includes('option') || headerLower.includes('opción') ||
-                           headerLower.includes('incorrect') || /^[a-f]$/.test(headerLower.trim())) {
+                } else if (/option|opci[oó]n|choice/.test(headerLower) || /^[a-f]$/.test(headerLower.trim())) {
                     answerCols.push(index);
                 }
             });
@@ -152,9 +162,9 @@ export class ExcelQuestionParser {
                 }
             }
 
-            const complete = answerCols.length >= 4 &&
-                !answerCols.some(col => /incorrect|wrong/i.test(headerRow[col]));
-            correctIsOption = correctAnswerCol !== -1 && correctAnswerCol < answerCols[0] && !complete;
+            correctIsOption = correctAnswerCol !== -1 &&
+                (answerCols.some(col => WRONG_HEADER.test(headerRow[col])) ||
+                 (correctAnswerCol < answerCols[0] && answerCols.length < 4));
         } else {
             // No headers - infer from data
             if (dataRow) {

@@ -151,3 +151,34 @@ describe('correct answer in the first column after the question', () => {
             .toEqual([{ question: 'Q?', options: ['w', 'x', 'y', 'z'], correct: 'x' }]);
     });
 });
+
+describe('a first row that is not a header with a Correct column', () => {
+    test.each([
+        [['¿Cuál es la opción correcta?', 'a', 'b', 'c', 'd']],
+        [['Which statement is correct?', 'a', 'b', 'c', 'd']],
+        [['Pick one', 'a', 'b', 'c', 'All are correct']],
+        [['Elige una', 'a', 'b', 'c', 'Ninguna es correcta']]
+    ])('%j does not move the correct answer of the other rows', (firstRow) => {
+        const last = convert([firstRow, ['2 + 2?', 4, 1, 2, 3]]).pop();
+
+        expect(last).toEqual({ question: '2 + 2?', options: ['4', '1', '2', '3'], correct: '4' });
+    });
+});
+
+describe('Correct column after columns named as wrong answers', () => {
+    test.each([
+        [['Question', 'Wrong 1', 'Wrong 2', 'Wrong 3', 'Correct']],
+        [['Pregunta', 'Incorrecta 1', 'Incorrecta 2', 'Incorrecta 3', 'Correcta']],
+        [['Question', 'Wrong Answer 1', 'Wrong Answer 2', 'Wrong Answer 3', 'Answer']]
+    ])('holds the correct option under %j', (header) => {
+        expect(convert([header, ['Q?', 'w', 'x', 'y', 'z']])[0].correct).toBe('z');
+    });
+});
+
+test('six options are read when "Opcion" has no accent, and a feedback column is not an option', () => {
+    const header = ['Pregunta', 'Opcion A', 'Opcion B', 'Opcion C', 'Opcion D', 'Opcion E', 'Opcion F', 'Correcta', 'Feedback if incorrect'];
+
+    expect(convert([header, ['Q?', 'u', 'v', 'w', 'x', 'y', 'z', 'E', 'read chapter 2']])).toEqual([
+        { question: 'Q?', options: ['u', 'v', 'w', 'x', 'y', 'z'], correct: 'y' }
+    ]);
+});
