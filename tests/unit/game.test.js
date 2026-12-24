@@ -172,6 +172,7 @@ describe('Game — power-ups', () => {
         const game = makeGame({ powerUpsEnabled: true, questions: [mcQuestion()] });
         game.addPlayer('p1', 'Alice');
         game.currentQuestion = 0;
+        game.gameState = 'question';
         return game;
     }
 
@@ -224,6 +225,39 @@ describe('Game — power-ups', () => {
             expect(hidden).toHaveLength(2);
             expect(hidden).not.toContain(0);
         }
+    });
+
+    // extend-time and fifty-fifty act on the running question only. Outside it
+    // they were marked used and did nothing.
+    test.each(['extend-time', 'fifty-fifty'])('%s is refused and kept when no question is running', (type) => {
+        const game = gameWithPlayer();
+        const states = [
+            { gameState: 'lobby' },
+            { gameState: 'starting' },
+            { gameState: 'revealing' },
+            { gameState: 'finished' },
+            // the one-second pause between the last answer and the reveal
+            { gameState: 'question', endingQuestionEarly: true }
+        ];
+        for (const state of states) {
+            Object.assign(game, { endingQuestionEarly: false }, state);
+            expect({ state, result: game.usePowerUp('p1', type) })
+                .toMatchObject({ state, result: { success: false, type, unspent: true } });
+            expect(game.players.get('p1').powerUps[type]).toEqual({ available: true, used: false });
+        }
+
+        Object.assign(game, { gameState: 'question', endingQuestionEarly: false });
+        expect(game.usePowerUp('p1', type).success).toBe(true);
+        expect(game.usePowerUp('p1', type).unspent).toBeUndefined();
+    });
+
+    test('double-points used during the reveal applies to the next answer', () => {
+        const game = gameWithPlayer();
+        game.gameState = 'revealing';
+        expect(game.usePowerUp('p1', 'double-points').success).toBe(true);
+        game.gameState = 'question';
+        game.questionStartTime = Date.now();
+        expect(game.submitAnswer('p1', 1, 'multiple-choice').doublePointsUsed).toBe(true);
     });
 
     test('rejects reusing a spent power-up', () => {

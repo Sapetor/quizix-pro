@@ -383,6 +383,7 @@ export class SocketManager {
                 // double-points is handled automatically in scoring
             } else {
                 logger.warn('Power-up failed:', data.error);
+                if (data.unspent) this.gameManager.getPowerUpManager()?.restoreRefused(data.type);
             }
         });
 

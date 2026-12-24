@@ -195,6 +195,12 @@ class Game {
             return { success: false, error: powerUp ? 'Power-up already used' : 'Unknown power-up type', messageKey: powerUp ? 'error_powerup_already_used' : 'error_unknown_powerup' };
         }
 
+        // These two act on the running question only; the same gate as answers.
+        // double-points stays usable between questions and applies to the next one.
+        if (powerUpType !== 'double-points' && (this.gameState !== 'question' || this.endingQuestionEarly)) {
+            return { success: false, type: powerUpType, unspent: true, error: 'No question is running', messageKey: 'error_question_ended' };
+        }
+
         powerUp.used = true;
         powerUp.available = false;
 
