@@ -87,6 +87,22 @@ describe('overlay after host-disconnected', () => {
         expect(uiManager.showScreen).toHaveBeenLastCalledWith('main-menu');
         expect(sessionStorage.getItem('quizix_reconnect')).not.toBeNull();
     });
+
+    // rejoin-success for this player is on its way and reopens the game screen;
+    // a leave-game sent now would make that the screen of a game it is not in
+    it('while the player\'s own rejoin is unanswered, the button does not leave the game', () => {
+        socket.handlers['host-disconnected']({ graceMs: 30000 });
+        socket.connected = false;
+        socket.handlers['disconnect']('transport close');
+        jest.advanceTimersByTime(5000);
+        sessionStorage.setItem('quizix_reconnect', JSON.stringify({ pin: '123456', sessionToken: 't', savedAt: Date.now() }));
+        socket.connected = true;
+        document.getElementById('reconnection-return-btn').click();
+
+        expect(app.resetAndReturnToMenu).not.toHaveBeenCalled();
+        expect(uiManager.showScreen).toHaveBeenLastCalledWith('main-menu');
+        expect(sessionStorage.getItem('quizix_reconnect')).not.toBeNull();
+    });
 });
 
 it('leave-game takes the socket out of the game room, so later broadcasts do not reach it', () => {

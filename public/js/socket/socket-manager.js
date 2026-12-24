@@ -59,6 +59,7 @@ export class SocketManager {
         this.abortController = new AbortController(); // For cleanup of event listeners
         this._isReconnecting = false; // Guard: prevent session-check during socket reconnects
         this._pendingJoin = null; // In-flight player-join attempt: { pin, playerName, attempts, timerId }
+        this._waitingForHost = false; // The reconnection overlay is up for a dropped host, not for this client
 
         // Cached DOM element references (lazy-loaded)
         this._cachedElements = {};
@@ -935,6 +936,7 @@ export class SocketManager {
                     contextEl.textContent = translationManager.getTranslationSync('host_disconnected_waiting')
                         || 'Host disconnected — waiting for reconnection...';
                 }
+                this._waitingForHost = true;
                 this._showReturnButtonLater();
             }
         });
@@ -1008,10 +1010,13 @@ export class SocketManager {
         const returnBtn = this._getElement('reconnection-return-btn');
         if (returnBtn) {
             returnBtn.addEventListener('click', () => {
+                const waitingForHost = this._waitingForHost;
                 this._hideReconnectionOverlay();
-                if (this.socket.connected) {
-                    // Waiting for a dropped host: this player is still in the game,
-                    // so leave it, or the next broadcast brings the game back.
+                // Not socket.connected: that is also true while this player's own
+                // rejoin is unanswered, and its answer would reopen a game just left.
+                if (waitingForHost) {
+                    // This player is still in the game, so leave it, or the next
+                    // broadcast brings the game back.
                     this._clearReconnectionData();
                     this._returnToMenu();
                     return;
@@ -1450,6 +1455,7 @@ export class SocketManager {
         const overlay = this._getElement('reconnection-overlay');
         if (!overlay) return;
         show(overlay);
+        this._waitingForHost = false;
 
         // Populate context from stored reconnection data
         const contextEl = this._getElement('reconnection-context');
@@ -1484,6 +1490,7 @@ export class SocketManager {
     _hideReconnectionOverlay() {
         const overlay = this._getElement('reconnection-overlay');
         if (overlay) hide(overlay);
+        this._waitingForHost = false;
 
         // Clear the delayed "Return to Menu" timeout
         if (this._reconnectionReturnTimeout) {
