@@ -788,10 +788,8 @@ class Game {
             const fs = require('fs').promises;
             const path = require('path');
 
-            // Ensure results directory exists
-            const resultsDir = 'results';
-            await fs.mkdir(resultsDir, { recursive: true });
-
+            // Built before the first await: host-join deletes a migrated game, and
+            // with it the player list, in the same tick.
             const results = {
                 quizTitle: this.quiz.title || 'Untitled Quiz',
                 gamePin: this.pin,
@@ -825,6 +823,10 @@ class Game {
                     concepts: q.concepts || []
                 }))
             };
+
+            // Ensure results directory exists
+            const resultsDir = 'results';
+            await fs.mkdir(resultsDir, { recursive: true });
 
             const filename = `results_${this.pin}_${Date.now()}.json`;
             await atomicWriteFile(path.join(resultsDir, filename), JSON.stringify(results, null, 2));
