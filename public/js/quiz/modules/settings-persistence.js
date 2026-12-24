@@ -9,6 +9,7 @@
 import { dom } from '../../utils/dom.js';
 import { logger } from '../../core/config.js';
 import { toggleGlobalTime } from '../../utils/globals.js';
+import { clampTimeLimit, clampDiscussionTime } from '../../utils/question-utils.js';
 import {
     readScoringConfigFromDOM,
     DEFAULT_DIFFICULTY_MULTIPLIERS,
@@ -24,12 +25,12 @@ export function collectSettings() {
         randomizeQuestions: dom.get('randomize-questions')?.checked ?? false,
         randomizeAnswers: dom.get('randomize-answers')?.checked ?? false,
         useGlobalTime: dom.get('use-global-time')?.checked ?? false,
-        globalTimeLimit: parseInt(dom.get('global-time-limit')?.value) || 20,
+        globalTimeLimit: clampTimeLimit(dom.get('global-time-limit')?.value, 20),
         manualAdvance: dom.get('manual-advancement')?.checked ?? true,
         showLeaderboardBetweenQuestions: dom.get('show-leaderboard-between')?.checked ?? true,
         consensusMode: dom.get('consensus-mode')?.checked ?? false,
         consensusThreshold: dom.get('consensus-threshold')?.value ?? '66',
-        discussionTime: parseInt(dom.get('discussion-time')?.value) || 30,
+        discussionTime: clampDiscussionTime(dom.get('discussion-time')?.value, 30),
         allowChat: dom.get('allow-chat')?.checked ?? false,
         // Saved to the quiz file: keep the threshold in raw seconds so it
         // round-trips with the seconds-based UI input (see restoreSettings).

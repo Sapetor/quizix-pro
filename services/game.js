@@ -195,6 +195,12 @@ class Game {
             return { success: false, error: powerUp ? 'Power-up already used' : 'Unknown power-up type', messageKey: powerUp ? 'error_powerup_already_used' : 'error_unknown_powerup' };
         }
 
+        // These two act on the running question only; the same gate as answers.
+        // double-points stays usable between questions and applies to the next one.
+        if (powerUpType !== 'double-points' && (this.gameState !== 'question' || this.endingQuestionEarly)) {
+            return { success: false, type: powerUpType, unspent: true, error: 'No question is running', messageKey: 'error_question_ended' };
+        }
+
         powerUp.used = true;
         powerUp.available = false;
 
@@ -531,8 +537,12 @@ class Game {
         }
 
         // Check if consensus answer is correct
-        const correctAnswer = this.getCorrectAnswerKey(question);
-        const isCorrect = consensus.answer === correctAnswer;
+        let correctAnswer = this.getCorrectAnswerKey(question);
+        if (question.type === 'true-false') {
+            // Proposals are indices: 0 is true, 1 is false
+            correctAnswer = ['true', 'false'].indexOf(String(correctAnswer));
+        }
+        const isCorrect = !ScoringService.isPollQuestion(question) && consensus.answer === correctAnswer;
 
         // Calculate team points with consensus bonus (centralized in ScoringService)
         const teamPoints = ScoringService.calculateConsensusTeamPoints({
@@ -815,7 +825,8 @@ class Game {
                     options: q.options,
                     // correctIndex-only multiple-choice questions, as in the reveal payload
                     correctAnswer: q.correctAnswer ?? q.correctIndex,
-                    correctAnswers: q.correctAnswers,
+                    // Same precedence as ScoringService.getCorrectAnswerKey
+                    correctAnswers: q.correctIndices || q.correctAnswers,
                     correctOrder: q.correctOrder,
                     isPoll: q.isPoll === true,
                     difficulty: q.difficulty || 'medium',

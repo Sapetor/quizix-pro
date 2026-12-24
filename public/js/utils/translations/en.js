@@ -242,6 +242,7 @@ export default {
     leaderboard_title: 'Leaderboard',
     cancel: 'Cancel',
     confirm_ok: 'OK',
+    restore_draft_confirm: 'An unsaved quiz draft was found on this device. Restore it? Cancel deletes the draft.',
     save: 'Save',
     edit: 'Edit',
     close: 'Close',

@@ -70,6 +70,7 @@ describe('Game.usePowerUp type allowlist', () => {
         const game = makeGame();
         game.addPlayer('p1', 'Al');
         game.currentQuestion = 0;
+        game.gameState = 'question';
 
         expect(game.usePowerUp('p1', 'extend-time').success).toBe(true);
         expect(game.usePowerUp('p1', 'double-points').success).toBe(true);

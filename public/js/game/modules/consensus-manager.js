@@ -8,7 +8,7 @@
 
 import { logger } from '../../core/config.js';
 import { escapeHtml } from '../../utils/dom.js';
-import { getTranslation } from '../../utils/translation-manager.js';
+import { getTranslation, getTrueFalseText } from '../../utils/translation-manager.js';
 
 export class ConsensusManager {
     /**
@@ -48,7 +48,9 @@ export class ConsensusManager {
      */
     reset() {
         this.enabled = false;
-        this.currentProposal = null;
+        this.resetForQuestion();
+        this._updateLockButton(false);
+        this._updateTeamScore(0);
         this._hideConsensusUI();
     }
 
@@ -156,6 +158,20 @@ export class ConsensusManager {
     }
 
     /**
+     * Texts of the answers players can propose, by proposal index.
+     * A true-false question has no options array: 0 is true, 1 is false.
+     * @returns {string[]}
+     */
+    _getOptionTexts() {
+        const question = this.stateManager.getGameState().currentQuestion;
+        if (question?.type === 'true-false') {
+            const { trueDisplay, falseDisplay } = getTrueFalseText();
+            return [trueDisplay, falseDisplay];
+        }
+        return question?.options || [];
+    }
+
+    /**
      * Render proposal distribution for players
      * @param {Object} data - Proposal distribution data
      */
@@ -165,8 +181,7 @@ export class ConsensusManager {
 
         const proposals = data.proposals || {};
         const totalPlayers = data.totalPlayers || 1;
-        const currentQuestion = this.stateManager.getGameState().currentQuestion;
-        const options = currentQuestion?.options || [];
+        const options = this._getOptionTexts();
 
         let html = '';
 
@@ -204,8 +219,7 @@ export class ConsensusManager {
         if (!container) return;
 
         const proposals = data.proposals || {};
-        const currentQuestion = this.stateManager.getGameState().currentQuestion;
-        const options = currentQuestion?.options || [];
+        const options = this._getOptionTexts();
 
         let html = '';
 
@@ -289,6 +303,7 @@ export class ConsensusManager {
 
         // Update team score display
         this._updateTeamScore(data.totalTeamScore || teamPoints);
+        this._updateLockButton(false); // a second lock is refused
 
         // Show celebration or result feedback
         const feedbackClass = isCorrect ? 'consensus-correct' : 'consensus-incorrect';

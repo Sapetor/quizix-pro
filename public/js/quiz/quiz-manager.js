@@ -353,6 +353,7 @@ export class QuizManager {
 
         // Use QuestionTypeRegistry for type-specific data extraction
         Object.assign(questionData, QuestionTypeRegistry.extractData(questionType, questionElement));
+        if (questionData.tolerance < 0) questionData.tolerance = 0; // rejected by the server schema
 
         // Extract image data
         this.extractQuestionImageData(questionElement, questionData);
@@ -618,9 +619,24 @@ export class QuizManager {
                         }
                         await this.fileManager.registerNewQuiz(data.filename, savedTitle);
                     }
-                    this.autoSaveQuiz();
+                    clearTimeout(this.autoSaveTimeout);
+                    if (JSON.stringify(this.collectQuestions()) === JSON.stringify(questions)) {
+                        // The work is on the server now, so the draft is not needed
+                        removeItem('quizAutoSave');
+                        document.dispatchEvent(new CustomEvent('editorAutosaveDone', { detail: { saved: true } }));
+                    } else {
+                        this.autoSaveQuiz(); // edited while the request was under way
+                    }
                 } else {
-                    const errorMsg = data.error || data.message || translationManager.getTranslationSync('failed_save_quiz');
+                    let errorMsg = data.error || data.message || translationManager.getTranslationSync('failed_save_quiz');
+                    // A schema refusal lists the fields: "questions.1.timeLimit" -> "Question 2 timeLimit"
+                    // (other refusals may carry a text there)
+                    const details = (Array.isArray(data.details) ? data.details : []).slice(0, 3).map(({ field, message }) => {
+                        const name = field.replace(/^questions\.(\d+)\.?/, (_, index) =>
+                            `${translationManager.getTranslationSync('question')} ${Number(index) + 1} `).trim();
+                        return `${name}: ${message}`;
+                    });
+                    if (details.length > 0) errorMsg += ` (${details.join('; ')})`;
                     logger.error('Save quiz failed:', errorMsg);
                     translationManager.showAlert('error', errorMsg);
                 }
@@ -1311,6 +1327,9 @@ export class QuizManager {
      * Auto-save quiz to localStorage
      */
     autoSaveQuiz() {
+        // Keep the stored draft until the user has answered the restore question
+        if (this._draftDialogOpen) return;
+
         const title = dom.get('quiz-title')?.value?.trim();
         const questions = this.collectQuestions();
         let saved = true;
@@ -1319,6 +1338,7 @@ export class QuizManager {
             const autoSaveData = {
                 title: title,
                 questions: questions,
+                settings: this.collectSettings(),
                 timestamp: Date.now()
             };
 
@@ -1338,24 +1358,37 @@ export class QuizManager {
     }
 
     /**
-     * Load auto-saved quiz
+     * Ask whether to restore the autosaved draft. Called each time the host
+     * editor is opened; asks at most once per page load, and only while the
+     * editor is empty. Declining discards the draft.
      */
-    async loadAutoSave() {
-        const data = getJSON('quizAutoSave');
-        if (data) {
-            // Check if auto-save is recent (within 24 hours)
-            const hoursSinceAutoSave = (Date.now() - data.timestamp) / (1000 * 60 * 60);
-            if (hoursSinceAutoSave < 24) {
-                // Validate data before loading to prevent corruption
-                if (this.validateQuizData(data)) {
-                    await this.populateQuizBuilder(data);
-                    logger.debug('Loaded auto-saved quiz data');
-                } else {
-                    logger.warn('Auto-save data appears corrupted, clearing localStorage');
-                    removeItem('quizAutoSave');
-                }
-            }
+    async offerDraftRestore() {
+        if (this._draftOffered) return;
+        this._draftOffered = true;
+
+        const draft = getJSON('quizAutoSave');
+        const isRecent = Date.now() - draft?.timestamp < 24 * 60 * 60 * 1000;
+        if (!isRecent || !this.validateQuizData(draft) || draft.questions.length === 0) return;
+        if (!this.isEditorEmpty()) return;
+
+        this._draftDialogOpen = true;
+        const restore = await translationManager.showConfirm('restore_draft_confirm');
+        this._draftDialogOpen = false;
+
+        if (!restore) {
+            removeItem('quizAutoSave');
+        } else if (this.isEditorEmpty()) { // a quiz may have finished loading meanwhile
+            await this.populateQuizBuilder(draft);
         }
+    }
+
+    /**
+     * @returns {boolean} True when no quiz is open and nothing has been typed
+     */
+    isEditorEmpty() {
+        return !this._loadedFilename
+            && !dom.get('quiz-title')?.value.trim()
+            && Array.from(document.querySelectorAll('.question-item')).every(el => this.isEmptyQuestion(el));
     }
 
     /**

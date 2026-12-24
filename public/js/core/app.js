@@ -13,7 +13,7 @@ import { SettingsManager } from '../settings/settings-manager.js';
 import { SoundManager } from '../audio/sound-manager.js';
 import { MathRenderer } from '../utils/math-renderer.js';
 // AI Generator will be lazy loaded when needed
-import { addQuestion, applyGlobalTime, randomizeAnswers, shuffleArray } from '../utils/question-utils.js';
+import { addQuestion, applyGlobalTime, clampDiscussionTime, clampTimeLimit, randomizeAnswers, shuffleArray } from '../utils/question-utils.js';
 import { translationManager, showErrorAlert } from '../utils/translation-manager.js';
 import { toastNotifications } from '../utils/toast-notifications.js';
 import { connectionStatus } from '../utils/connection-status.js';
@@ -159,14 +159,14 @@ export class QuizGame {
 
             // Validate file type
             if (!file.type.startsWith('image/')) {
-                translationManager.showAlert('please_select_image');
+                showErrorAlert('please_select_image');
                 return;
             }
 
             // Validate file size (5MB limit)
             const maxSize = 5 * 1024 * 1024; // 5MB
             if (file.size > maxSize) {
-                translationManager.showAlert('image_too_large');
+                showErrorAlert('image_too_large');
                 return;
             }
 
@@ -212,7 +212,7 @@ export class QuizGame {
 
         } catch (error) {
             logger.error('Image upload failed:', error);
-            translationManager.showAlert('image_upload_failed');
+            showErrorAlert('image_upload_failed');
 
             // Reset the file input
             inputElement.value = '';
@@ -332,7 +332,7 @@ export class QuizGame {
 
             const file = files[0];
             if (!file.type.startsWith('image/')) {
-                translationManager.showAlert('please_select_image');
+                showErrorAlert('please_select_image');
                 return;
             }
 
@@ -360,9 +360,14 @@ export class QuizGame {
         initEventBindings();
 
         // Screen navigation
-        bindElement('host-btn', 'click', () => {
+        const openHostEditor = () => {
             this.uiManager.showScreen('host-screen');
-        });
+            // showScreen sends phones to the join screen instead
+            if (!isPhone()) this.quizManager.offerDraftRestore();
+        };
+        bindElement('host-btn', 'click', openHostEditor);
+        // The onboarding tour opens the editor itself: ask before the first edit
+        bindElement('host-screen', 'focusin', () => this.quizManager.offerDraftRestore());
         // Carry the PIN the hero card is already displaying into the join form.
         // landing.js publishes it as data-live-pin, and only for a real active
         // game — never for the decorative animated digits.
@@ -378,8 +383,8 @@ export class QuizGame {
         });
 
         // Landing outro CTA + footer links.
-        bindElement('lp-outro-host', 'click', () => this.uiManager.showScreen('host-screen'));
-        bindElement('lp-foot-host', 'click', () => this.uiManager.showScreen('host-screen'));
+        bindElement('lp-outro-host', 'click', openHostEditor);
+        bindElement('lp-foot-host', 'click', openHostEditor);
         bindElement('lp-foot-join', 'click', () => this.uiManager.showScreen('join-screen'));
 
         // Quick Start buttons
@@ -687,6 +692,14 @@ export class QuizGame {
             }
         };
 
+        const settings = this.quizManager.collectSettings();
+        if (settings.consensusMode) {
+            quizData.quiz.consensusMode = true;
+            quizData.quiz.consensusThreshold = settings.consensusThreshold;
+            quizData.quiz.discussionTime = settings.discussionTime;
+            quizData.quiz.allowChat = settings.allowChat;
+        }
+
         // Create game through socket
         logger.debug('About to call createGame with data:', quizData);
         try {
@@ -965,7 +978,7 @@ export class QuizGame {
                 question.options.forEach((option, optIndex) => {
                     const isCorrect = question.type === 'multiple-choice' ?
                         optIndex === question.correctAnswer :
-                        question.correctAnswers?.includes(optIndex);
+                        (question.correctIndices || question.correctAnswers)?.includes(optIndex);
 
                     questionHTML += `
                         <div class="preview-option ${isCorrect ? 'correct' : ''}">
@@ -1333,12 +1346,12 @@ export class QuizGame {
             randomizeAnswers: dom.get('qs-randomize-answers')?.checked ?? false,
             manualAdvancement: dom.get('qs-manual-advancement')?.checked ?? true,
             sameTimeForAll: dom.get('qs-use-global-time')?.checked ?? false,
-            questionTime: parseInt(dom.get('qs-global-time')?.value) || 20,
+            questionTime: clampTimeLimit(dom.get('qs-global-time')?.value, 20),
             powerUpsEnabled: dom.get('qs-enable-power-ups')?.checked ?? false,
             showLeaderboardBetweenQuestions: dom.get('qs-show-leaderboard-between')?.checked ?? true,
             consensusMode: dom.get('qs-consensus-mode')?.checked ?? false,
             consensusThreshold: dom.get('qs-consensus-threshold')?.value ?? '66',
-            discussionTime: parseInt(dom.get('qs-discussion-time')?.value) || 30,
+            discussionTime: clampDiscussionTime(dom.get('qs-discussion-time')?.value, 30),
             allowChat: dom.get('qs-allow-chat')?.checked ?? false,
             scoringConfig: readScoringConfigFromDOM(dom, { prefix: 'qs-' })
         };
@@ -1587,7 +1600,7 @@ export class QuizGame {
         } catch (error) {
             logger.error('Failed to lazy load Results Viewer:', error);
             // Show fallback error message
-            translationManager.showAlert('results_viewer_failed');
+            showErrorAlert('results_viewer_failed');
         }
     }
 

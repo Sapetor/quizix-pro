@@ -218,6 +218,7 @@ export default {
     leaderboard_title: '排行榜',
     cancel: '取消',
     confirm_ok: '确定',
+    restore_draft_confirm: '在此设备上发现未保存的测验草稿。要恢复吗？选择“取消”将删除草稿。',
     save: '保存',
     edit: '编辑',
     close: '关闭',

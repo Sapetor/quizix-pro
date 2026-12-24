@@ -151,6 +151,18 @@ export class PowerUpManager {
     }
 
     /**
+     * Make a power-up usable again after the server refused it without spending it
+     * @param {PowerUpType} type - Power-up type
+     */
+    restoreRefused(type) {
+        const state = this.powerUps.get(type);
+        if (!state) return;
+        state.used = false;
+        state.available = true;
+        this.updateButton(type);
+    }
+
+    /**
      * Activate 50-50 power-up
      * @returns {boolean}
      */

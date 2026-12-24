@@ -72,7 +72,7 @@ function registerGameplayEvents(io, socket, options) {
                 joinedQuestionStart && joinedQuestionStart === game.questionStartTime;
 
             const result = deferred
-                ? { success: false, type, error: 'Power-up not available until the next question', messageKey: 'error_powerup_already_used' }
+                ? { success: false, type, unspent: true, error: 'Power-up not available until the next question', messageKey: 'error_powerup_already_used' }
                 : game.usePowerUp(socket.id, type);
             socket.emit('power-up-result', result);
 

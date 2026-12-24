@@ -214,6 +214,7 @@ export default {
     leaderboard_title: 'Ranking',
     cancel: 'Anuluj',
     confirm_ok: 'OK',
+    restore_draft_confirm: 'Na tym urządzeniu znaleziono niezapisany szkic quizu. Przywrócić go? Anulowanie usuwa szkic.',
     save: 'Zapisz',
     edit: 'Edytuj',
     close: 'Zamknij',

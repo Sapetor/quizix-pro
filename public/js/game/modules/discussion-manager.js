@@ -94,9 +94,9 @@ export class DiscussionManager {
     /**
      * Send a quick response
      * @param {string} type - Quick response type
-     * @param {string} targetPlayer - Optional target player for "agree" type
+     * @param {string} [targetPlayer] - Target player for "agree" type; the server schema refuses null
      */
-    sendQuickResponse(type, targetPlayer = null) {
+    sendQuickResponse(type, targetPlayer) {
         if (!this.enabled) return;
 
         if (this.socketManager?.socket) {
