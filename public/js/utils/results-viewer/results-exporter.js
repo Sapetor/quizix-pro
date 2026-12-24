@@ -8,7 +8,7 @@ import { resultsManagerService } from '../../services/results-manager-service.js
 import { getTranslation, showErrorAlert, showSuccessAlert } from '../translation-manager.js';
 import { createFormatSelectionModal } from './results-renderer.js';
 import { calculateQuestionAnalytics, getQuizSummaryStats } from './results-analytics.js';
-import { countGradedAnswers } from './answer-format.js';
+import { countGradedAnswers, getGradedQuestionIndices, getOverallSuccessRate } from './answer-format.js';
 
 // Vendored jsPDF 2.5.1 (see public/libs/README.md), lazy-loaded on first PDF export.
 // Relative to <base href>, like the script tags in index.html.
@@ -224,7 +224,7 @@ export class ResultsExporter {
             doc.setFontSize(11);
             doc.setFont('helvetica', 'normal');
 
-            const avgSuccessRate = (summary.avgSuccessRate ?? 0).toFixed(1);
+            const avgSuccessRate = getOverallSuccessRate(resultData).toFixed(1);
             const avgTime = (summary.avgTime ?? 0).toFixed(1);
             const problematicCount = summary.problematicCount || 0;
             const totalQuestions = summary.totalQuestions || questionAnalytics.length;
@@ -294,13 +294,13 @@ export class ResultsExporter {
                     doc.setFont('helvetica', 'bold');
                     doc.text(`Q${q.questionNumber}`, margin + 3, yPos + 3);
 
-                    // Success rate badge (a question nobody answered has no rate)
+                    // Success rate badge (a poll or a question nobody answered has no rate)
                     doc.setFontSize(9);
-                    if (q.unanswered) {
+                    if (q.isPoll || q.unanswered) {
                         doc.setFillColor(107, 114, 128);
                         doc.rect(margin + 20, yPos - 3, 30, 10, 'F');
                         doc.setTextColor(255, 255, 255);
-                        doc.text(this._sanitizePdfText(getTranslation('analytics_unanswered')), margin + 22, yPos + 4);
+                        doc.text(q.isPoll ? 'N/A' : this._sanitizePdfText(getTranslation('analytics_unanswered')), margin + 22, yPos + 4);
                     } else {
                         const successColor = q.successRate >= 80 ? [16, 185, 129] :
                             q.successRate >= 60 ? [245, 158, 11] :
@@ -450,7 +450,7 @@ export class ResultsExporter {
                 [getTranslation('export_participants_label'), resultData.results?.length || 0],
                 [],
                 [getTranslation('export_summary_stats')],
-                [getTranslation('analytics_avg_success_rate'), `${(summary.avgSuccessRate || 0).toFixed(1)}%`],
+                [getTranslation('analytics_avg_success_rate'), `${getOverallSuccessRate(resultData).toFixed(1)}%`],
                 [getTranslation('analytics_avg_response_time'), `${(summary.avgTime || 0).toFixed(1)}s`],
                 [getTranslation('export_total_questions'), summary.totalQuestions || questionAnalytics.length],
                 [getTranslation('export_questions_needing_review'), summary.problematicCount || 0],
@@ -469,9 +469,9 @@ export class ResultsExporter {
                 this._sanitizeExcelText(q.text || ''),
                 q.type || 'multiple-choice',
                 this._sanitizeExcelText(q.correctAnswerLabel || ''),
-                // An unanswered question has no rate; reporting 0.0% would read as
-                // "everyone got it wrong".
-                q.unanswered ? getTranslation('analytics_unanswered') : `${q.successRate.toFixed(1)}%`,
+                // A poll or an unanswered question has no rate; reporting 0.0%
+                // would read as "everyone got it wrong".
+                q.isPoll ? 'N/A' : q.unanswered ? getTranslation('analytics_unanswered') : `${q.successRate.toFixed(1)}%`,
                 q.timedResponses > 0 ? q.averageTime.toFixed(1) : '',
                 q.totalResponses,
                 q.averagePoints.toFixed(0),
@@ -490,8 +490,9 @@ export class ResultsExporter {
             if (resultData.results && resultData.results.length > 0) {
                 const playerHeaders = [getTranslation('export_rank_label'), getTranslation('export_player_label'), getTranslation('export_score_label'), getTranslation('export_correct_answers'), getTranslation('export_total_questions'), getTranslation('export_success_rate_label'), getTranslation('export_completed_at')];
                 const sortedPlayers = [...resultData.results].sort((a, b) => (b.score || 0) - (a.score || 0));
+                const gradedIndices = getGradedQuestionIndices(resultData);
                 const playerRows = sortedPlayers.map((player, idx) => {
-                    const { graded: totalQ, correct: correctQ } = countGradedAnswers(player.answers);
+                    const { graded: totalQ, correct: correctQ } = countGradedAnswers(player.answers, gradedIndices);
                     const rate = totalQ > 0 ? ((correctQ / totalQ) * 100).toFixed(1) : '0';
                     return [
                         idx + 1,

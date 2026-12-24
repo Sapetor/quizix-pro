@@ -11,7 +11,9 @@ import { getChartTheme, baseChartOptions, themedScale } from './chart-theme.js';
 import {
     formatAnswerLabel,
     resolveCorrectAnswerLabel,
-    normalizeAnswerRecord
+    normalizeAnswerRecord,
+    isPollAt,
+    getOverallSuccessRate
 } from './answer-format.js';
 
 /**
@@ -33,7 +35,7 @@ export function calculateQuestionAnalytics(result) {
             type: question.type || 'multiple-choice',
             difficulty: question.difficulty || 'medium',
             correctAnswerLabel: resolveCorrectAnswerLabel(question),
-            isPoll: question.isPoll === true,
+            isPoll: isPollAt(result, qIndex),
 
             // Performance metrics
             totalResponses: 0,
@@ -73,7 +75,7 @@ export function calculateQuestionAnalytics(result) {
 
             // A poll response is neither right nor wrong; it never counts as a
             // correct response and never lands in the "struggling" bucket.
-            if (answer.isPoll || questionAnalysis.isPoll) return;
+            if (questionAnalysis.isPoll) return;
 
             if (answer.isCorrect) {
                 questionAnalysis.correctResponses++;
@@ -211,15 +213,11 @@ export function getQuizSummaryStats(questionAnalytics) {
     const totalQuestions = questionAnalytics.length;
     const problematicCount = questionAnalytics.filter(q => q.isPotentiallyProblematic).length;
 
-    // Questions nobody answered would otherwise pull every average toward zero.
-    // Polls have no success rate at all, so they are excluded for the same reason —
-    // and "hardest question" must never resolve to a question with no right answer.
+    // Questions nobody answered and polls have no success rate, so neither can be
+    // the hardest or easiest question.
     const answered = questionAnalytics.filter(q => !q.unanswered && !q.isPoll);
     const timed = answered.filter(q => q.timedResponses > 0);
 
-    const avgSuccessRate = answered.length
-        ? answered.reduce((sum, q) => sum + q.successRate, 0) / answered.length
-        : 0;
     const avgTime = timed.length
         ? timed.reduce((sum, q) => sum + q.averageTime, 0) / timed.length
         : 0;
@@ -238,7 +236,6 @@ export function getQuizSummaryStats(questionAnalytics) {
         totalQuestions,
         answeredQuestions: answered.length,
         problematicCount,
-        avgSuccessRate,
         avgTime,
         hardestQuestion: summarize(hardestQuestion) || null,
         easiestQuestion: summarize(easiestQuestion) || null,
@@ -258,13 +255,9 @@ export function reconstructQuestionsFromResults(results) {
             return [];
         }
 
-        const firstPlayer = results[0];
-        if (!firstPlayer || !firstPlayer.answers) {
-            return [];
-        }
-
         const questions = [];
-        const questionCount = firstPlayer.answers.length;
+        // The longest answer list: a player who left early has fewer slots
+        const questionCount = Math.max(...results.map(player => player.answers?.length || 0));
 
         for (let i = 0; i < questionCount; i++) {
             questions.push({
@@ -273,6 +266,7 @@ export function reconstructQuestionsFromResults(results) {
                 type: 'multiple-choice',
                 correctAnswer: inferCorrectAnswer(results, i),
                 difficulty: 'unknown',
+                isPoll: isPollAt({ results }, i),
                 reconstructed: true
             });
         }
@@ -412,7 +406,7 @@ export function createAnalyticsModal(result, analytics, summary, conceptData = n
             <div class="tab-content active" id="overview-tab">
                 <div class="summary-stats">
                     <div class="stat-card">
-                        <div class="stat-value">${(summary.avgSuccessRate || 0).toFixed(1)}%</div>
+                        <div class="stat-value">${getOverallSuccessRate(result).toFixed(1)}%</div>
                         <div class="stat-label">${getTranslation('analytics_avg_success_rate')}</div>
                     </div>
                     <div class="stat-card">
@@ -605,9 +599,10 @@ export function createSuccessRateChart(analytics) {
     }
 
     const theme = getChartTheme();
-    // Unanswered questions have no rate to plot; a 0% bar would read as "everyone
-    // got it wrong". They stay out of the chart and are listed in the Questions tab.
-    const plotted = analytics.filter(q => !q.unanswered);
+    // Unanswered questions and polls have no rate to plot; a 0% bar would read as
+    // "everyone got it wrong". They stay out of the chart and are listed in the
+    // Questions tab.
+    const plotted = analytics.filter(q => !q.unanswered && !q.isPoll);
     const options = baseChartOptions(theme, getTranslation('chart_success_rate_by_question'));
 
     return new Chart(ctx, {
@@ -658,8 +653,8 @@ export function createTimeVsSuccessChart(analytics) {
     const theme = getChartTheme();
     const options = baseChartOptions(theme, getTranslation('chart_time_vs_success'));
 
-    // Only questions with timing data can be placed on the x-axis.
-    const plotted = analytics.filter(q => !q.unanswered && q.timedResponses > 0);
+    // Only graded questions with timing data can be placed on both axes.
+    const plotted = analytics.filter(q => !q.unanswered && !q.isPoll && q.timedResponses > 0);
     const toPoint = q => ({
         x: q.averageTime,
         y: q.successRate,
@@ -1095,7 +1090,7 @@ export function calculateComparativeMetrics(resultsArray) {
             participantCount: result.results?.length || 0,
             questionAnalytics: analytics,
             summary: summary,
-            overallSuccessRate: summary.avgSuccessRate || 0
+            overallSuccessRate: getOverallSuccessRate(result)
         };
     });
 

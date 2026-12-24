@@ -3,7 +3,7 @@
  * Handles search filtering, sorting, date formatting, and score calculations
  */
 
-import { countGradedAnswers } from './answer-format.js';
+import { getOverallSuccessRate } from './answer-format.js';
 
 /**
  * Calculate average score for a result based on correct answer percentage
@@ -20,20 +20,7 @@ export function calculateAverageScore(result) {
         return result.averageScore;
     }
 
-    if (!result.results || result.results.length === 0) {
-        return 0;
-    }
-
-    let totalCorrect = 0;
-    let totalQuestions = 0;
-
-    result.results.forEach(player => {
-        const { graded, correct } = countGradedAnswers(player.answers);
-        totalCorrect += correct;
-        totalQuestions += graded;
-    });
-
-    return totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
+    return Math.round(getOverallSuccessRate(result));
 }
 
 /**

@@ -439,7 +439,8 @@ export class ResultsViewer {
         participantResults.innerHTML = renderParticipantsList(
             fullResult.results,
             getScoreClass,
-            formatTime
+            formatTime,
+            fullResult.questions
         );
     }
 

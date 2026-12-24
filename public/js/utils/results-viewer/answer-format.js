@@ -133,24 +133,61 @@ export function normalizeAnswerRecord(raw) {
 }
 
 /**
- * Count a player's graded questions and how many they got right.
- *
- * Poll responses are excluded from BOTH numerator and denominator: they have no
- * correct answer, so including them would report every poll as a question the
- * player got wrong and drag their percentage down.
- * @param {Array} answers - A player's raw `answers` array (may contain nulls)
+ * Is the question at this index a poll? Older files flag it on the question but
+ * not on the answers; files without question data only have the answers.
+ * @param {Object} result - Result record ({ questions, results })
+ * @param {number} index - Question index
+ * @returns {boolean} True when the question is a poll
+ */
+export function isPollAt({ questions, results }, index) {
+    return questions?.[index]?.isPoll === true ||
+        results.some(player => player.answers?.[index]?.isPoll === true);
+}
+
+/**
+ * Indices of the questions a player is graded on: every non-poll question that
+ * at least one player in the game answered. MIRRORS `_gradedQuestionIndices` in
+ * `services/results-service.js`; `tests/unit/results-success-rate.dom.test.js`
+ * pins the pair.
+ * @param {Object} result - Result record ({ questions, results })
+ * @returns {number[]} Question indices
+ */
+export function getGradedQuestionIndices({ questions, results }) {
+    if (!Array.isArray(results)) return [];
+
+    const slots = Math.max(0, ...results.map(player => player.answers?.length || 0));
+    const indices = [];
+    for (let i = 0; i < slots; i++) {
+        const answered = results.some(player => normalizeAnswerRecord(player.answers?.[i]));
+        if (answered && !isPollAt({ questions, results }, i)) indices.push(i);
+    }
+    return indices;
+}
+
+/**
+ * Count how many of the graded questions a player got right. A graded question
+ * the player gave no answer to counts as wrong.
+ * @param {Array} answers - A player's raw `answers` array (may be short or contain nulls)
+ * @param {number[]} gradedIndices - From getGradedQuestionIndices()
  * @returns {{graded: number, correct: number}} Graded question count and correct count
  */
-export function countGradedAnswers(answers) {
-    const list = Array.isArray(answers) ? answers : [];
-    let graded = 0;
-    let correct = 0;
+export function countGradedAnswers(answers, gradedIndices) {
+    return {
+        graded: gradedIndices.length,
+        correct: gradedIndices.filter(i => answers?.[i]?.isCorrect).length
+    };
+}
 
-    list.forEach(raw => {
-        if (raw?.isPoll === true) return;
-        graded++;
-        if (raw?.isCorrect) correct++;
-    });
+/**
+ * Success rate of a whole game: correct answers over players x graded questions.
+ * @param {Object} result - Result record ({ questions, results })
+ * @returns {number} Unrounded percentage (0-100); 0 when nothing was graded
+ */
+export function getOverallSuccessRate(result) {
+    const gradedIndices = getGradedQuestionIndices(result);
+    if (gradedIndices.length === 0) return 0;
 
-    return { graded, correct };
+    const correct = result.results.reduce(
+        (sum, player) => sum + countGradedAnswers(player.answers, gradedIndices).correct, 0);
+    return correct / (result.results.length * gradedIndices.length) * 100;
 }
