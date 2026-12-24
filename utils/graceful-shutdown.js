@@ -10,6 +10,7 @@ class GracefulShutdown {
         this.io = null;
         this.services = [];
         this.forceTimeout = options.forceTimeout || 10000;
+        this.drainTimeout = options.drainTimeout || 3000;
         this.isShuttingDown = false;
     }
 
@@ -59,21 +60,21 @@ class GracefulShutdown {
         }, this.forceTimeout);
 
         try {
-            // Stop accepting new HTTP connections
-            if (this.server) {
+            // io.close() drops every websocket and then closes the HTTP server it
+            // is attached to, so server.close() must not be called as well. The
+            // drain timer covers connections that do not close by themselves: a
+            // request still running, a spare browser connection, or a phone that
+            // never answers the websocket close.
+            const listener = this.io || this.server;
+            if (listener) {
                 await new Promise((resolve) => {
-                    this.server.close(() => {
-                        this.logger.info('HTTP server closed');
+                    const drainTimer = setTimeout(() => {
+                        this.logger.warn(`Connections still open after ${this.drainTimeout}ms, continuing shutdown`);
                         resolve();
-                    });
-                });
-            }
-
-            // Close Socket.IO connections
-            if (this.io) {
-                await new Promise((resolve) => {
-                    this.io.close(() => {
-                        this.logger.info('Socket.IO server closed');
+                    }, this.drainTimeout);
+                    listener.close(() => {
+                        clearTimeout(drainTimer);
+                        this.logger.info('Socket.IO and HTTP servers closed');
                         resolve();
                     });
                 });
