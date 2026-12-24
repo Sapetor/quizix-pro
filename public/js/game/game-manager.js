@@ -89,6 +89,8 @@ export class GameManager {
         if (this.interactionManager) {
             this.interactionManager.socketManager = socketManager;
         }
+        if (this.consensusManager) this.consensusManager.socketManager = socketManager;
+        if (this.discussionManager) this.discussionManager.socketManager = socketManager;
         // Set socket on power-up manager for multiplayer mode
         if (this.powerUpManager && socketManager?.socket) {
             this.powerUpManager.setSocket(socketManager.socket);
