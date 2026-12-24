@@ -215,7 +215,7 @@ export function getQuizSummaryStats(questionAnalytics) {
 
     // Questions nobody answered and polls have no success rate, so neither can be
     // the hardest or easiest question.
-    const answered = questionAnalytics.filter(q => !q.unanswered && !q.isPoll);
+    const answered = questionAnalytics.filter(hasSuccessRate);
     const timed = answered.filter(q => q.timedResponses > 0);
 
     const avgTime = timed.length
@@ -602,7 +602,7 @@ export function createSuccessRateChart(analytics) {
     // Unanswered questions and polls have no rate to plot; a 0% bar would read as
     // "everyone got it wrong". They stay out of the chart and are listed in the
     // Questions tab.
-    const plotted = analytics.filter(q => !q.unanswered && !q.isPoll);
+    const plotted = analytics.filter(hasSuccessRate);
     const options = baseChartOptions(theme, getTranslation('chart_success_rate_by_question'));
 
     return new Chart(ctx, {
@@ -654,7 +654,7 @@ export function createTimeVsSuccessChart(analytics) {
     const options = baseChartOptions(theme, getTranslation('chart_time_vs_success'));
 
     // Only graded questions with timing data can be placed on both axes.
-    const plotted = analytics.filter(q => !q.unanswered && !q.isPoll && q.timedResponses > 0);
+    const plotted = analytics.filter(q => hasSuccessRate(q) && q.timedResponses > 0);
     const toPoint = q => ({
         x: q.averageTime,
         y: q.successRate,
@@ -956,6 +956,14 @@ export function createQuestionDrilldownModal(questionAnalysis, question, playerA
 }
 
 /**
+ * A question nobody reached and a poll have no success rate; their numeric
+ * `successRate` of 0 must not be read as "everyone got it wrong".
+ */
+function hasSuccessRate(analysis) {
+    return !analysis.unanswered && !analysis.isPoll;
+}
+
+/**
  * Create comparison line chart for multiple game sessions
  * Shows success rate trends over time per question
  * @param {string} canvasId - Canvas element ID
@@ -986,12 +994,8 @@ export function createComparisonChart(canvasId, sessionsData) {
     const theme = getChartTheme();
     const colors = theme.categorical;
 
-    // Overall average dataset (always shown)
-    const avgData = sessionsData.map(s => {
-        const analytics = s.questionAnalytics || [];
-        if (analytics.length === 0) return 0;
-        return analytics.reduce((sum, q) => sum + q.successRate, 0) / analytics.length;
-    });
+    // Overall average dataset (always shown). A null draws a gap.
+    const avgData = sessionsData.map(s => s.summary.answeredQuestions > 0 ? s.overallSuccessRate : null);
 
     // The average is the headline, so it reads as ink rather than as another
     // categorical series (and stays visible when the theme flips).
@@ -1007,10 +1011,9 @@ export function createComparisonChart(canvasId, sessionsData) {
 
     // Per-question datasets (up to 5 for clarity)
     for (let i = 0; i < Math.min(minQuestions, 5); i++) {
-        const questionData = sessionsData.map(s => {
-            const analytics = s.questionAnalytics || [];
-            return analytics[i]?.successRate || 0;
-        });
+        const questionData = sessionsData.map(s =>
+            hasSuccessRate(s.questionAnalytics[i]) ? s.questionAnalytics[i].successRate : null
+        );
 
         datasets.push({
             label: `Q${i + 1}`,
@@ -1100,7 +1103,8 @@ export function calculateComparativeMetrics(resultsArray) {
     // Calculate trends
     const firstSession = sessions[0];
     const lastSession = sessions[sessions.length - 1];
-    const overallTrend = lastSession.overallSuccessRate - firstSession.overallSuccessRate;
+    const bothGraded = firstSession.summary.answeredQuestions > 0 && lastSession.summary.answeredQuestions > 0;
+    const overallTrend = bothGraded ? lastSession.overallSuccessRate - firstSession.overallSuccessRate : 0;
 
     // Per-question trends
     const questionCount = Math.min(
@@ -1109,8 +1113,12 @@ export function calculateComparativeMetrics(resultsArray) {
 
     const questionTrends = [];
     for (let i = 0; i < questionCount; i++) {
-        const firstRate = firstSession.questionAnalytics[i]?.successRate || 0;
-        const lastRate = lastSession.questionAnalytics[i]?.successRate || 0;
+        const first = firstSession.questionAnalytics[i];
+        const last = lastSession.questionAnalytics[i];
+        if (!hasSuccessRate(first) || !hasSuccessRate(last)) continue;
+
+        const firstRate = first.successRate;
+        const lastRate = last.successRate;
         questionTrends.push({
             questionNumber: i + 1,
             trend: lastRate - firstRate,
