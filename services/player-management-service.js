@@ -656,6 +656,10 @@ class PlayerManagementService {
             // A reloaded page never got game-started, which carries this
             consensusConfig: this._consensusConfigFor(game)
         });
+        // A reloaded page shows a team score of 0 until the next lock otherwise
+        if (game.isConsensusMode) {
+            socket.emit('team-score-update', { teamScore: game.teamScore });
+        }
 
         // Resync the host mute-all override after a reconnect (see handlePlayerJoin).
         socket.emit('players-muted', { muted: !!game.playersMuted });

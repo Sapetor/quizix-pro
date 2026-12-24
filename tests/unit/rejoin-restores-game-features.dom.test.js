@@ -62,7 +62,9 @@ function loadPage() {
             <button class="player-option"></button><button class="player-option"></button>
             <button class="player-option"></button><button class="player-option"></button>
         </div></div>
-        <div id="player-consensus-view" class="hidden"><div id="proposal-distribution"></div></div>`;
+        <div id="player-consensus-view" class="hidden">
+            <span id="player-team-score">0</span><div id="proposal-distribution"></div>
+        </div>`;
     const socket = {
         connected: true, handlers: {}, emits: [],
         on(event, handler) { this.handlers[event] = handler; },
@@ -155,6 +157,14 @@ describe('rejoin after a page reload', () => {
         expect(document.getElementById('player-consensus-view').classList.contains('hidden')).toBe(false);
         const bars = [...document.querySelectorAll('#proposal-distribution .proposal-bar')];
         expect(bars.map(b => b.querySelector('.proposal-count').textContent)).toEqual(['0', '0', '1', '0']);
+    });
+
+    test('the team score earned so far is shown', () => {
+        runningGame({ consensusMode: true });
+        game.teamScore = 300;
+        loadPage();
+        reconnect();
+        expect(document.getElementById('player-team-score').textContent).toBe('300');
     });
 
     test('consensus mode stays off in a game without it', () => {
