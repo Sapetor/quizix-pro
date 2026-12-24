@@ -5,7 +5,7 @@
 
 import { escapeHtml } from '../dom.js';
 import { translationManager, getTranslation } from '../translation-manager.js';
-import { countGradedAnswers } from './answer-format.js';
+import { countGradedAnswers, getGradedQuestionIndices } from './answer-format.js';
 
 /**
  * SVG icons used in empty states and UI elements
@@ -136,11 +136,12 @@ export function renderResultsList(results, calculateAvgScore, formatDate) {
  * @param {Object} player - Player data
  * @param {Function} getScoreClass - Function to get CSS class for score
  * @param {Function} formatTime - Function to format time
+ * @param {number[]} gradedIndices - Questions the player is graded on
  * @returns {string} HTML string
  */
-export function renderParticipantRow(player, getScoreClass, formatTime) {
+export function renderParticipantRow(player, getScoreClass, formatTime, gradedIndices) {
     const playerScore = player.score || 0;
-    const { graded: totalQuestions, correct: correctAnswers } = countGradedAnswers(player.answers);
+    const { graded: totalQuestions, correct: correctAnswers } = countGradedAnswers(player.answers, gradedIndices);
     const percentage = totalQuestions > 0 ? Math.round((correctAnswers / totalQuestions) * 100) : 0;
     const scoreClass = getScoreClass(percentage);
     const timeDisplay = player.completedAt ? formatTime(player.completedAt) : 'N/A';
@@ -160,18 +161,20 @@ export function renderParticipantRow(player, getScoreClass, formatTime) {
  * @param {Array} results - Array of player results
  * @param {Function} getScoreClass - Function to get CSS class for score
  * @param {Function} formatTime - Function to format time
+ * @param {Array} [questions] - Saved question data, needed to recognise polls
  * @returns {string} HTML string
  */
-export function renderParticipantsList(results, getScoreClass, formatTime) {
+export function renderParticipantsList(results, getScoreClass, formatTime, questions) {
     if (!results || results.length === 0) {
         return renderEmptyState('noParticipants', getTranslation('results_no_participants_title'), getTranslation('results_no_participants_message'));
     }
 
+    const gradedIndices = getGradedQuestionIndices({ questions, results });
     const sortedResults = [...results].sort((a, b) => (b.score || 0) - (a.score || 0));
 
     return `
         <div class="participant-header">${getTranslation('results_participant_results_header')}</div>
-        ${sortedResults.map(player => renderParticipantRow(player, getScoreClass, formatTime)).join('')}
+        ${sortedResults.map(player => renderParticipantRow(player, getScoreClass, formatTime, gradedIndices)).join('')}
     `;
 }
 

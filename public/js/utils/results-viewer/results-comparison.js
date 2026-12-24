@@ -159,7 +159,7 @@ export function createComparisonResultsModal(quizTitle, comparisonData) {
 
                 <div class="comparison-insights" style="background: #f9fafb; padding: 16px; border-radius: 8px;">
                     <h4 style="margin: 0 0 12px 0;">${getTranslation('compare_key_insights')}</h4>
-                    ${insightsHtml || `<p style="color: #6b7280;">${getTranslation('compare_stable_performance')}</p>`}
+                    ${insightsHtml || `<p style="color: #6b7280;">${getTranslation(comparisonData.trendDirection === 'stable' ? 'compare_stable_performance' : 'compare_' + comparisonData.trendDirection)}</p>`}
                 </div>
             </div>
             <div class="modal-footer">

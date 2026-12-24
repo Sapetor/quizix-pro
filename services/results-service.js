@@ -40,6 +40,14 @@ function hostTokenMatches(storedHash, token) {
 }
 
 /**
+ * Is this saved answer slot a response? Players who never reached a question
+ * leave a null or a missing slot.
+ */
+function isAnswerRecord(raw) {
+    return !!raw && typeof raw === 'object' && !Array.isArray(raw);
+}
+
+/**
  * Error for a requester who may not see this result.
  */
 function forbidden() {
@@ -186,7 +194,7 @@ class ResultsService {
                     quizTitle: data.quizTitle || 'Untitled Quiz',
                     gamePin: data.gamePin,
                     participantCount: data.results?.length || 0,
-                    averageScore: this._computeAverageScore(data.results),
+                    averageScore: this._computeAverageScore(data.results, data.questions),
                     startTime: data.startTime,
                     endTime: data.endTime,
                     saved: data.saved || stats.mtime.toISOString(),
@@ -215,27 +223,55 @@ class ResultsService {
     }
 
     /**
-     * Compute the average score (correct-answer percentage) for a game.
-     * Mirrors the client's calculateAverageScore so the listing UI keeps its
-     * score badge without the heavy per-player `results` array.
-     * @param {Array} results - Per-player result objects
-     * @returns {number} Average score percentage (0-100)
+     * Is the question at this index a poll? Older files flag it on the question
+     * but not on the answers; files without question data only have the answers.
      */
-    _computeAverageScore(results) {
-        if (!Array.isArray(results) || results.length === 0) {
-            return 0;
+    _isPollAt(results, questions, index) {
+        return ScoringService.isPollQuestion(questions?.[index]) ||
+            results.some(player => player.answers?.[index]?.isPoll === true);
+    }
+
+    /**
+     * Indices of the questions a player is graded on: every non-poll question
+     * that at least one player in the game answered. A player who gave no answer
+     * to one of them counts as wrong.
+     * MIRRORS getGradedQuestionIndices in
+     * public/js/utils/results-viewer/answer-format.js.
+     */
+    _gradedQuestionIndices(results, questions) {
+        const slots = Math.max(0, ...results.map(player => player.answers?.length || 0));
+        const indices = [];
+        for (let i = 0; i < slots; i++) {
+            const answered = results.some(player => isAnswerRecord(player.answers?.[i]));
+            if (answered && !this._isPollAt(results, questions, i)) indices.push(i);
         }
+        return indices;
+    }
 
-        let totalCorrect = 0;
-        let totalQuestions = 0;
+    /**
+     * Success rate of a game: correct answers over players x graded questions.
+     * Mirrors the client's getOverallSuccessRate.
+     * @param {Array} results - Per-player result objects
+     * @param {Array} [questions] - Saved question data, needed to recognise polls
+     * @returns {number} Unrounded percentage (0-100); 0 when nothing was graded
+     */
+    _computeSuccessRate(results, questions) {
+        if (!Array.isArray(results)) return 0;
 
-        results.forEach(player => {
-            const answers = player.answers || [];
-            totalQuestions += answers.length;
-            totalCorrect += answers.filter(a => a?.isCorrect).length;
-        });
+        const gradedIndices = this._gradedQuestionIndices(results, questions);
+        if (gradedIndices.length === 0) return 0;
 
-        return totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
+        const correct = results.reduce((sum, player) =>
+            sum + gradedIndices.filter(i => player.answers?.[i]?.isCorrect).length, 0);
+        return correct / (results.length * gradedIndices.length) * 100;
+    }
+
+    /**
+     * The success rate rounded for the results list, so the listing UI keeps its
+     * score badge without the heavy per-player `results` array.
+     */
+    _computeAverageScore(results, questions) {
+        return Math.round(this._computeSuccessRate(results, questions));
     }
 
     /**
@@ -403,7 +439,8 @@ class ResultsService {
                         const playerAnswer = this._formatAnswerValue(answer.translatedAnswer ?? answer.answer, question);
 
                         // A poll response is neither right nor wrong
-                        const isCorrectText = answer.isPoll ? 'N/A' : (answer.isCorrect ? 'Yes' : 'No');
+                        const isPoll = this._isPollAt(players, questions, qIndex);
+                        const isCorrectText = isPoll ? 'N/A' : (answer.isCorrect ? 'Yes' : 'No');
                         const timeSeconds = Math.round((answer.timeMs || 0) / 1000);
                         const points = answer.points || 0;
 
@@ -464,6 +501,7 @@ class ResultsService {
         data.questions.forEach((question, qIndex) => {
             const questionText = question.text || question.question || '';
             const correctAnswer = this._formatCorrectAnswer(question);
+            const isPoll = this._isPollAt(players, data.questions, qIndex);
 
             const row = [
                 this._sanitizeCsvValue(questionText),
@@ -483,7 +521,7 @@ class ResultsService {
             players.forEach(player => {
                 const playerAnswer = player.answers && player.answers[qIndex];
 
-                if (playerAnswer) {
+                if (isAnswerRecord(playerAnswer)) {
                     const displayAnswer = this._formatAnswerValue(playerAnswer.translatedAnswer ?? playerAnswer.answer, question);
 
                     row.push(this._sanitizeCsvValue(displayAnswer));
@@ -492,7 +530,7 @@ class ResultsService {
 
                     // Handle partial credit for ordering questions
                     let resultSymbol;
-                    if (playerAnswer.isPoll) {
+                    if (isPoll) {
                         resultSymbol = '–'; // poll: no verdict
                     } else if (playerAnswer.isCorrect) {
                         resultSymbol = '✓';
@@ -525,7 +563,7 @@ class ResultsService {
                     row.push('"No Answer"');
                     row.push('0');
                     row.push('0');
-                    row.push('✗');
+                    row.push(isPoll ? '–' : '✗');
 
                     playerPerformances.push({
                         name: player.name,
@@ -536,27 +574,29 @@ class ResultsService {
                 }
             });
 
-            // Calculate analytics
-            const successRate = responseCount > 0 ? (correctCount / responseCount * 100).toFixed(1) : '0';
+            // Calculate analytics. A poll or a question nobody answered has no
+            // success rate, no struggling player and no wrong answer.
+            const isGraded = !isPoll && responseCount > 0;
+            const successRate = isGraded ? `${(correctCount / responseCount * 100).toFixed(1)}%` : 'N/A';
             const avgTime = responseCount > 0 ? (totalTime / responseCount).toFixed(1) : '0';
 
             // Find who struggled most
             const strugglers = playerPerformances
                 .filter(p => !p.correct)
                 .sort((a, b) => a.points - b.points || b.time - a.time);
-            const hardestFor = strugglers.length > 0 ? strugglers[0].name : 'None';
+            const hardestFor = !isGraded ? 'N/A' : strugglers.length > 0 ? strugglers[0].name : 'None';
 
             // Find most common wrong answer
             const wrongEntries = Object.entries(wrongAnswers);
             const mostCommonWrong = wrongEntries.length > 0
                 ? wrongEntries.reduce((a, b) => a[1] > b[1] ? a : b)
                 : null;
-            const commonWrongText = mostCommonWrong
+            const commonWrongText = isGraded && mostCommonWrong
                 ? `"${mostCommonWrong[0]}" (${mostCommonWrong[1]} players)`
                 : 'N/A';
 
             // Add analytics columns
-            row.push(`${successRate}%`);
+            row.push(successRate);
             row.push(avgTime);
             row.push(totalPointsEarned);
             row.push(this._sanitizeCsvValue(hardestFor));
@@ -582,7 +622,7 @@ class ResultsService {
         // bonuses, so a points/(players x questions x 100) ratio routinely
         // reports rates well over 100%. Same computation as the score shown
         // beside this game in the results list.
-        const overallSuccess = this._computeAverageScore(data.results).toFixed(1);
+        const overallSuccess = this._computeSuccessRate(data.results, data.questions).toFixed(1);
 
         const emptyCols = '"' + '","'.repeat(Math.max(0, totalColumns - 2)) + '"';
 
@@ -642,7 +682,9 @@ class ResultsService {
         if (Array.isArray(value)) {
             if (value.length === 0) return 'No Answer';
             const separator = question?.type === 'ordering' ? ' → ' : ', ';
-            return value.map(component).join(separator);
+            // A multiple-correct answer is a set: one label whatever the stored order
+            const items = question?.type === 'multiple-correct' ? [...value].sort((a, b) => a - b) : value;
+            return items.map(component).join(separator);
         }
 
         return component(value);

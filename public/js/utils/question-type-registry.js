@@ -724,11 +724,12 @@ const QUESTION_TYPES = {
             const answerInput = questionElement.querySelector('.numeric-answer');
             const toleranceInput = questionElement.querySelector('.numeric-tolerance');
 
-            const correctAnswer = answerInput ? parseFloat(answerInput.value) : 0;
+            const correctAnswer = parseFloat(answerInput?.value);
             const tolerance = toleranceInput ? parseFloat(toleranceInput.value) : 0.1;
 
             return {
-                correctAnswer: isNaN(correctAnswer) ? 0 : correctAnswer,
+                // Undefined, not 0: a blank field has no answer and fails validation
+                correctAnswer: isNaN(correctAnswer) ? undefined : correctAnswer,
                 tolerance: isNaN(tolerance) ? 0.1 : tolerance
             };
         },
@@ -887,17 +888,19 @@ const QUESTION_TYPES = {
             return { valid: true };
         },
 
+        // Partial credit: the fraction (0-1) of items in their correct position,
+        // as in services/question-type-service.js
         scoreAnswer: (playerOrder, correctOrder) => {
             // Both are arrays of indices
             if (!Array.isArray(playerOrder) || !Array.isArray(correctOrder)) {
-                return false;
+                return 0;
             }
 
             if (playerOrder.length !== correctOrder.length) {
-                return false;
+                return 0;
             }
 
-            return playerOrder.every((val, index) => val === correctOrder[index]);
+            return playerOrder.filter((val, index) => val === correctOrder[index]).length / correctOrder.length;
         },
 
         renderHostOptions: (data, container, helpers) => {
@@ -1118,7 +1121,7 @@ export class QuestionTypeRegistry {
      * @param {*} playerAnswer - Player's answer
      * @param {*} correctAnswer - Correct answer
      * @param {Object} options - Additional options (e.g., tolerance for numeric)
-     * @returns {boolean} True if answer is correct
+     * @returns {boolean|number} True/false, or a 0-1 fraction for ordering (partial credit)
      */
     static scoreAnswer(typeId, playerAnswer, correctAnswer, options = {}) {
         try {

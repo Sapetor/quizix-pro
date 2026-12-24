@@ -1012,9 +1012,7 @@ export class PreviewRenderer {
         const input = inputContainer.querySelector('input[type="number"]');
         if (input) {
             input.placeholder = translationManager.getTranslationSync('enter_your_answer') || 'Enter your answer';
-            if (correctAnswer !== undefined && correctAnswer !== null) {
-                input.value = correctAnswer;
-            }
+            input.value = correctAnswer ?? '';
         }
     }
 

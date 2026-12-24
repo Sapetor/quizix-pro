@@ -6,6 +6,7 @@
 
 import { logger } from '../core/config.js';
 import { APIHelper } from '../utils/api-helper.js';
+import { getGradedQuestionIndices, getOverallSuccessRate } from '../utils/results-viewer/answer-format.js';
 
 /**
  * Host tokens for past games, keyed by game PIN: { "123456": { token, savedAt } }.
@@ -428,8 +429,6 @@ export class ResultsManagerService {
         }
 
         let totalParticipants = 0;
-        let totalCorrectAnswers = 0;
-        let totalQuestions = 0;
         let scoreSum = 0;
         let scoreCount = 0;
 
@@ -437,18 +436,8 @@ export class ResultsManagerService {
             if (result.results && Array.isArray(result.results)) {
                 // Detail object with full per-player data (exact computation)
                 totalParticipants += result.results.length;
-
-                let quizCorrect = 0;
-                let quizQuestions = 0;
-                result.results.forEach(player => {
-                    const answers = player.answers || [];
-                    quizQuestions += answers.length;
-                    quizCorrect += answers.filter(a => a?.isCorrect).length;
-                });
-                totalCorrectAnswers += quizCorrect;
-                totalQuestions += quizQuestions;
-                if (quizQuestions > 0) {
-                    scoreSum += (quizCorrect / quizQuestions) * 100;
+                if (getGradedQuestionIndices(result).length > 0) {
+                    scoreSum += getOverallSuccessRate(result);
                     scoreCount += 1;
                 }
             } else {
@@ -462,9 +451,7 @@ export class ResultsManagerService {
             }
         });
 
-        const averageScore = scoreCount > 0 ?
-            Math.round(scoreSum / scoreCount) :
-            (totalQuestions > 0 ? Math.round((totalCorrectAnswers / totalQuestions) * 100) : 0);
+        const averageScore = scoreCount > 0 ? Math.round(scoreSum / scoreCount) : 0;
         const averageParticipants = results.length > 0 ?
             Math.round(totalParticipants / results.length) : 0;
 

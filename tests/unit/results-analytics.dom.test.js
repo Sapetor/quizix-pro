@@ -22,7 +22,8 @@ import {
 import {
     resolveCorrectAnswerLabel,
     formatAnswerLabel,
-    normalizeAnswerRecord
+    normalizeAnswerRecord,
+    getOverallSuccessRate
 } from '../../public/js/utils/results-viewer/answer-format.js';
 
 const MC_QUESTION = {
@@ -242,7 +243,7 @@ describe('poll questions in analytics', () => {
 
         // Only the graded question counts: 100%, not 50% averaged with the poll's 0
         expect(summary.answeredQuestions).toBe(1);
-        expect(summary.avgSuccessRate).toBe(100);
+        expect(getOverallSuccessRate(mixed)).toBe(100);
         expect(summary.hardestQuestion.number).toBe(2);
         expect(summary.problematicCount).toBe(0);
     });
@@ -324,7 +325,6 @@ describe('getQuizSummaryStats', () => {
 
     test('excludes unanswered questions from the averages', () => {
         const summary = getQuizSummaryStats([answered, alsoAnswered, skipped]);
-        expect(summary.avgSuccessRate).toBeCloseTo(60, 5);
         expect(summary.avgTime).toBeCloseTo(5, 5);
         expect(summary.answeredQuestions).toBe(2);
         expect(summary.totalQuestions).toBe(3);
@@ -340,7 +340,6 @@ describe('getQuizSummaryStats', () => {
         const summary = getQuizSummaryStats([skipped]);
         expect(summary.hardestQuestion).toBeNull();
         expect(summary.easiestQuestion).toBeNull();
-        expect(summary.avgSuccessRate).toBe(0);
     });
 });
 
@@ -358,6 +357,7 @@ describe('client/server answer formatting parity', () => {
         ['out-of-range index', 9, MC_QUESTION],
         ['ordering sequence', [2, 0, 1], ORDERING_QUESTION],
         ['multiple-correct set', [0, 2], MULTI_QUESTION],
+        ['multiple-correct set stored out of order', [2, 0], MULTI_QUESTION],
         ['numeric literal', 42, { type: 'numeric' }]
     ];
 
