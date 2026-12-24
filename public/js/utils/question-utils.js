@@ -8,6 +8,10 @@
 
 import { logger } from '../core/config.js';
 
+// Numbers the radio group of each question element. Never reused: a group name
+// shared by two questions makes the browser uncheck one of the two answers.
+let radioGroupId = 0;
+
 export class QuestionUtils {
     /**
      * Generate HTML for a new question
@@ -15,6 +19,7 @@ export class QuestionUtils {
      * @returns {string} - HTML string for the question
      */
     generateQuestionHTML(questionCount) {
+        const radioGroup = `mc-correct-${radioGroupId++}`;
         return `
             <div class="question-header" onclick="toggleQuestionCollapse(this.parentElement)">
                 <span class="collapse-indicator"></span>
@@ -203,28 +208,28 @@ export class QuestionUtils {
             <div class="answer-options multiple-choice-options">
                 <div class="options-checkboxes">
                     <label class="option-wrapper" data-option="0">
-                        <input type="radio" class="correct-option" name="mc-correct-${questionCount}" data-option="0" checked>
+                        <input type="radio" class="correct-option" name="${radioGroup}" data-option="0" checked>
                         <span class="opt-drag" aria-hidden="true"></span>
                         <span class="option-shape" data-shape="triangle">▲</span>
                         <input type="text" class="option" placeholder="Option A" data-translate-placeholder="option_a">
                         <span class="opt-pill ed-mono"><span class="opt-pill-on" data-translate="correct_pill">✓ Correct</span><span class="opt-pill-off" data-translate="mark_correct_pill">Mark</span></span>
                     </label>
                     <label class="option-wrapper" data-option="1">
-                        <input type="radio" class="correct-option" name="mc-correct-${questionCount}" data-option="1">
+                        <input type="radio" class="correct-option" name="${radioGroup}" data-option="1">
                         <span class="opt-drag" aria-hidden="true"></span>
                         <span class="option-shape" data-shape="diamond">◆</span>
                         <input type="text" class="option" placeholder="Option B" data-translate-placeholder="option_b">
                         <span class="opt-pill ed-mono"><span class="opt-pill-on" data-translate="correct_pill">✓ Correct</span><span class="opt-pill-off" data-translate="mark_correct_pill">Mark</span></span>
                     </label>
                     <label class="option-wrapper" data-option="2">
-                        <input type="radio" class="correct-option" name="mc-correct-${questionCount}" data-option="2">
+                        <input type="radio" class="correct-option" name="${radioGroup}" data-option="2">
                         <span class="opt-drag" aria-hidden="true"></span>
                         <span class="option-shape" data-shape="circle">●</span>
                         <input type="text" class="option" placeholder="Option C" data-translate-placeholder="option_c">
                         <span class="opt-pill ed-mono"><span class="opt-pill-on" data-translate="correct_pill">✓ Correct</span><span class="opt-pill-off" data-translate="mark_correct_pill">Mark</span></span>
                     </label>
                     <label class="option-wrapper" data-option="3">
-                        <input type="radio" class="correct-option" name="mc-correct-${questionCount}" data-option="3">
+                        <input type="radio" class="correct-option" name="${radioGroup}" data-option="3">
                         <span class="opt-drag" aria-hidden="true"></span>
                         <span class="option-shape" data-shape="square">■</span>
                         <input type="text" class="option" placeholder="Option D" data-translate-placeholder="option_d">
