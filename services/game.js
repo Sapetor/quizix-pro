@@ -537,8 +537,12 @@ class Game {
         }
 
         // Check if consensus answer is correct
-        const correctAnswer = this.getCorrectAnswerKey(question);
-        const isCorrect = consensus.answer === correctAnswer;
+        let correctAnswer = this.getCorrectAnswerKey(question);
+        if (question.type === 'true-false') {
+            // Proposals are indices: 0 is true, 1 is false
+            correctAnswer = ['true', 'false'].indexOf(String(correctAnswer));
+        }
+        const isCorrect = !ScoringService.isPollQuestion(question) && consensus.answer === correctAnswer;
 
         // Calculate team points with consensus bonus (centralized in ScoringService)
         const teamPoints = ScoringService.calculateConsensusTeamPoints({

@@ -44,9 +44,10 @@ class ConsensusFlowService {
             return { success: false, error: 'Consensus already locked', messageKey: 'consensus_already_locked' };
         }
 
-        // Validate answer index
+        // Validate answer index. True-false has no options array: 0 is true, 1 is false.
         const question = game.quiz.questions[game.currentQuestion];
-        if (!question || !question.options || answer < 0 || answer >= question.options.length) {
+        const optionCount = question?.type === 'true-false' ? 2 : question?.options?.length || 0;
+        if (answer < 0 || answer >= optionCount) {
             return { success: false, error: 'Invalid answer', messageKey: 'consensus_invalid_answer' };
         }
 
