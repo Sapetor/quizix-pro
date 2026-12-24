@@ -626,7 +626,8 @@ export class QuizManager {
                 } else {
                     let errorMsg = data.error || data.message || translationManager.getTranslationSync('failed_save_quiz');
                     // A schema refusal lists the fields: "questions.1.timeLimit" -> "Question 2 timeLimit"
-                    const details = (data.details || []).slice(0, 3).map(({ field, message }) => {
+                    // (other refusals may carry a text there)
+                    const details = (Array.isArray(data.details) ? data.details : []).slice(0, 3).map(({ field, message }) => {
                         const name = field.replace(/^questions\.(\d+)\.?/, (_, index) =>
                             `${translationManager.getTranslationSync('question')} ${Number(index) + 1} `).trim();
                         return `${name}: ${message}`;

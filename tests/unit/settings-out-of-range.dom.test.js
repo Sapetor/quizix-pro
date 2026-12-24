@@ -144,4 +144,17 @@ describe('out-of-range settings', () => {
         expect(error.mock.calls[0][0]).toMatch(/2.*timeLimit/);
         expect(error.mock.calls[0][0]).toMatch(/discussionTime/);
     });
+
+    test('a refusal whose details are a text keeps the message of the server', async () => {
+        const error = jest.spyOn(toastNotifications, 'error').mockImplementation(() => {});
+        // The terminal error handler of server.js, for a body over the size limit
+        jest.spyOn(APIHelper, 'fetchAPI').mockResolvedValue({
+            ok: false, status: 413, json: async () => ({ error: 'Request failed', details: 'request entity too large' })
+        });
+        manager.pendingSave = { title: 'T', questions: [], settings: {}, filename: null };
+
+        await manager.confirmSave('');
+
+        expect(error.mock.calls).toEqual([['Request failed']]);
+    });
 });
