@@ -62,6 +62,22 @@ test('results already cached by the download tool are shown', async () => {
     expect(document.getElementById('total-quizzes').textContent).toBe('2');
 });
 
+test('a game that ends within the cache time of the previous one is listed', async () => {
+    document.body.insertAdjacentHTML('beforeend',
+        '<div class="download-results"><select id="results-dropdown"></select><button id="download-selected"></button></div>');
+    const { simpleResultsDownloader } = require('../../public/js/utils/simple-results-downloader.js');
+    respondWith(200, LIST.slice(0, 1));
+    await simpleResultsDownloader.showDownloadTool();
+
+    respondWith(200, LIST);
+    await simpleResultsDownloader.showDownloadTool();
+    await openViewer();
+
+    expect([...document.querySelectorAll('#results-dropdown option')].map(o => o.value))
+        .toEqual(['', ...LIST.map(r => r.filename)]);
+    expect(titles()).toEqual(['Two', 'One']);
+});
+
 test('a new request renders once', async () => {
     await openViewer();
 

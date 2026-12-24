@@ -68,9 +68,9 @@ export class SimpleResultsDownloader {
             // pass already ran, so this rebuild has to translate itself.
             translationManager.translateContainer(dropdown);
 
-            // Fetch available results using the service
+            // A game has just ended: a list cached before that does not hold it
             logger.debug('📊 Fetching results via service...');
-            const results = await resultsManagerService.fetchResults();
+            const results = await resultsManagerService.fetchResults(true);
 
             this.populateDropdownWithResults(results);
 
