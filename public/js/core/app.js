@@ -360,9 +360,12 @@ export class QuizGame {
         initEventBindings();
 
         // Screen navigation
-        bindElement('host-btn', 'click', () => {
+        const openHostEditor = () => {
             this.uiManager.showScreen('host-screen');
-        });
+            // showScreen sends phones to the join screen instead
+            if (!isPhone()) this.quizManager.offerDraftRestore();
+        };
+        bindElement('host-btn', 'click', openHostEditor);
         // Carry the PIN the hero card is already displaying into the join form.
         // landing.js publishes it as data-live-pin, and only for a real active
         // game — never for the decorative animated digits.
@@ -378,8 +381,8 @@ export class QuizGame {
         });
 
         // Landing outro CTA + footer links.
-        bindElement('lp-outro-host', 'click', () => this.uiManager.showScreen('host-screen'));
-        bindElement('lp-foot-host', 'click', () => this.uiManager.showScreen('host-screen'));
+        bindElement('lp-outro-host', 'click', openHostEditor);
+        bindElement('lp-foot-host', 'click', openHostEditor);
         bindElement('lp-foot-join', 'click', () => this.uiManager.showScreen('join-screen'));
 
         // Quick Start buttons

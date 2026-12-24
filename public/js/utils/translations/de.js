@@ -230,6 +230,7 @@ export default {
     leaderboard_title: 'Bestenliste',
     cancel: 'Abbrechen',
     confirm_ok: 'OK',
+    restore_draft_confirm: 'Auf diesem Gerät wurde ein nicht gespeicherter Quiz-Entwurf gefunden. Wiederherstellen? Abbrechen löscht den Entwurf.',
     save: 'Speichern',
     edit: 'Bearbeiten',
     close: 'Schließen',

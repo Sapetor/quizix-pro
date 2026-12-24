@@ -222,6 +222,7 @@ export default {
     leaderboard_title: 'Classificação',
     cancel: 'Cancelar',
     confirm_ok: 'OK',
+    restore_draft_confirm: 'Foi encontrado neste dispositivo um rascunho de quiz não salvo. Restaurar? Cancelar exclui o rascunho.',
     save: 'Salvar',
     edit: 'Editar',
     close: 'Fechar',

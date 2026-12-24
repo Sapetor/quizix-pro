@@ -221,6 +221,7 @@ export default {
     leaderboard_title: 'リーダーボード',
     cancel: 'キャンセル',
     confirm_ok: 'OK',
+    restore_draft_confirm: 'この端末に未保存のクイズの下書きがあります。復元しますか？「キャンセル」を選ぶと下書きは削除されます。',
     save: '保存',
     edit: '編集',
     close: '閉じる',

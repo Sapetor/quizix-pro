@@ -230,6 +230,7 @@ export default {
     leaderboard_title: 'Tabla de Clasificación',
     cancel: 'Cancelar',
     confirm_ok: 'Aceptar',
+    restore_draft_confirm: 'Se encontró un borrador de quiz sin guardar en este dispositivo. ¿Restaurarlo? Cancelar elimina el borrador.',
     save: 'Guardar',
     edit: 'Editar',
     close: 'Cerrar',

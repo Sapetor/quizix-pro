@@ -240,6 +240,7 @@ export default {
     leaderboard_title: 'Classement',
     cancel: 'Annuler',
     confirm_ok: 'OK',
+    restore_draft_confirm: 'Un brouillon de quiz non enregistré a été trouvé sur cet appareil. Le restaurer ? Annuler supprime le brouillon.',
     save: 'Enregistrer',
     edit: 'Modifier',
     close: 'Fermer',

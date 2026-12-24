@@ -218,6 +218,7 @@ export default {
     leaderboard_title: 'Classifica',
     cancel: 'Annulla',
     confirm_ok: 'OK',
+    restore_draft_confirm: 'Su questo dispositivo è stata trovata una bozza di quiz non salvata. Ripristinarla? Annulla elimina la bozza.',
     save: 'Salva',
     edit: 'Modifica',
     close: 'Chiudi',
