@@ -724,11 +724,12 @@ const QUESTION_TYPES = {
             const answerInput = questionElement.querySelector('.numeric-answer');
             const toleranceInput = questionElement.querySelector('.numeric-tolerance');
 
-            const correctAnswer = answerInput ? parseFloat(answerInput.value) : 0;
+            const correctAnswer = parseFloat(answerInput?.value);
             const tolerance = toleranceInput ? parseFloat(toleranceInput.value) : 0.1;
 
             return {
-                correctAnswer: isNaN(correctAnswer) ? 0 : correctAnswer,
+                // Undefined, not 0: a blank field has no answer and fails validation
+                correctAnswer: isNaN(correctAnswer) ? undefined : correctAnswer,
                 tolerance: isNaN(tolerance) ? 0.1 : tolerance
             };
         },

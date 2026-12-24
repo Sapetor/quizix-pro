@@ -648,6 +648,11 @@ export class QuizGame {
             return;
         }
 
+        const validationErrors = this.quizManager.validateQuestions(questions);
+        if (validationErrors.length > 0) {
+            translationManager.showAlert('error', validationErrors.join('\n'));
+            return;
+        }
 
         // Get quiz settings
         const randomizeQuestions = dom.get('randomize-questions')?.checked;
@@ -984,7 +989,7 @@ export class QuizGame {
             } else if (question.type === 'numeric') {
                 questionHTML += `
                     <div class="preview-answer">
-                        ${translationManager.getTranslationSync('correct_answer')}: ${question.correctAnswer}
+                        ${translationManager.getTranslationSync('correct_answer')}: ${question.correctAnswer ?? ''}
                         ${question.tolerance ? ` (±${question.tolerance})` : ''}
                     </div>
                 `;
