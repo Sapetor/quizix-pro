@@ -23,14 +23,8 @@ const BATCH_SIZES = {
     'gemini': 10
 };
 
-/**
- * Headers of the correct and of the wrong answer columns. Only words that name a
- * column may come first, because the first row of a sheet without headers can be a
- * question or an option: "Which one is correct?", "All are correct".
- */
-const HEADER_PREFIX = '^\\W*(?:(?:the|is|answer|option|choice|letter|index|number|la|respuesta|opci[oó]n|alternativa|letra|n[uú]mero|[ií]ndice)\\W+)*';
-const CORRECT_HEADER = new RegExp(HEADER_PREFIX + 'correct', 'i');
-const WRONG_HEADER = new RegExp(HEADER_PREFIX + '(?:incorrect|wrong|distractor)', 'i');
+/** Start of a cell that is a header, not a question or an option of a sheet without headers */
+const COLUMN_HEADER = /^\W*(question|pregunta|answer|respuesta|option|opci[oó]n|choice|correct|incorrect|wrong|distractor)/i;
 
 /** Text of a cell. 0 and FALSE are values; only empty cells give ''. */
 const cellText = (cell) => (cell === null || cell === undefined ? '' : String(cell).trim());
@@ -129,16 +123,19 @@ export class ExcelQuestionParser {
 
         if (hasHeaders) {
             const answerHeaders = [];
+            const wrongCols = [];
+            // "All are correct" in a sheet without headers does not name a column
+            const namesColumns = headerRow.some(cell => COLUMN_HEADER.test(cell));
             headerRow.forEach((header, index) => {
                 if (!header) return;
                 const headerLower = header.toString().toLowerCase();
 
                 if (headerLower.includes('question') || headerLower.includes('pregunta')) {
                     questionCol = index;
-                } else if (CORRECT_HEADER.test(headerLower)) {
+                } else if (/incorrect|wrong|distractor/.test(headerLower)) {
+                    wrongCols.push(index);
+                } else if (headerLower.includes('correct') && namesColumns) {
                     correctAnswerCol = index;
-                } else if (WRONG_HEADER.test(headerLower)) {
-                    answerCols.push(index);
                 } else if (headerLower.includes('answer') || headerLower.includes('respuesta')) {
                     answerCols.push(index);
                     answerHeaders.push(index);
@@ -154,6 +151,13 @@ export class ExcelQuestionParser {
                 correctAnswerCol = answerCols.pop();
             }
 
+            // Wrong 1-3 are options next to the correct one. A single such column can be feedback.
+            const wrongOptions = wrongCols.length > 1 && answerCols.length <= (correctAnswerCol === -1 ? 1 : 0);
+            if (wrongOptions) {
+                correctAnswerCol = answerCols[0] ?? correctAnswerCol;
+                answerCols = wrongCols;
+            }
+
             if (answerCols.length === 0) {
                 for (let i = questionCol + 1; i < headerRow.length && i < questionCol + 5; i++) {
                     if (i !== correctAnswerCol && headerRow[i] && headerRow[i].toString().trim()) {
@@ -163,8 +167,7 @@ export class ExcelQuestionParser {
             }
 
             correctIsOption = correctAnswerCol !== -1 &&
-                (answerCols.some(col => WRONG_HEADER.test(headerRow[col])) ||
-                 (correctAnswerCol < answerCols[0] && answerCols.length < 4));
+                (wrongOptions || (correctAnswerCol < answerCols[0] && answerCols.length < 4));
         } else {
             // No headers - infer from data
             if (dataRow) {

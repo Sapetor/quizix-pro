@@ -182,3 +182,18 @@ test('six options are read when "Opcion" has no accent, and a feedback column is
         { question: 'Q?', options: ['u', 'v', 'w', 'x', 'y', 'z'], correct: 'y' }
     ]);
 });
+
+test.each(['Réponse correcte', 'Clave correcta', 'Key (correct)', 'Which is correct'])(
+    'a Correct column with the header "%s" is used', (name) => {
+        const header = [...OPTION_HEADER.slice(0, 5), name];
+
+        expect(convert([header, ['Q?', 'w', 'x', 'y', 'z', 'C']])[0].correct).toBe('y');
+    }
+);
+
+test.each([
+    [['Question', 'Option A', 'Option B', 'Option C', 'Option D', 'Correct', 'Wrong answer explanation'], ['Q?', 'w', 'x', 'y', 'z', 'B', 'why']],
+    [['Question', 'Correct', 'Option A', 'Option B', 'Option C', 'Option D', 'Incorrect feedback'], ['Q?', 'B', 'w', 'x', 'y', 'z', 'why']]
+])('a column about wrong answers is not an option under %j', (header, row) => {
+    expect(convert([header, row])).toEqual([{ question: 'Q?', options: ['w', 'x', 'y', 'z'], correct: 'x' }]);
+});
