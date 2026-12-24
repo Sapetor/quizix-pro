@@ -228,10 +228,9 @@ export class PracticeModeManager {
                 if (data.type === 'fifty-fifty' && data.hiddenOptions) {
                     // Hide exactly the options the session chose, as in live games
                     this.gameManager.getPowerUpManager()?.applyHiddenOptions(data.hiddenOptions);
-                } else if (data.type === 'extend-time' && data.extraSeconds) {
-                    // Extend time
-                    this.gameManager.timerManager?.extendTime(data.extraSeconds);
                 }
+                // extend-time: PowerUpManager has already added the seconds to the
+                // countdown when the button was pressed
                 // double-points is applied automatically in scoring
             }
         };

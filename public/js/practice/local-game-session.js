@@ -138,6 +138,7 @@ export class LocalGameSession {
             options: question.options || [],     // Options array
             type: question.type || 'multiple-choice',
             image: question.image || '',
+            video: question.video || '',
             timeLimit: questionTime
         });
 
@@ -271,7 +272,10 @@ export class LocalGameSession {
             partialScore: typeof isCorrect === 'number' ? isCorrect : null,
             points,
             totalScore: this.playerScore,
+            explanation: question.explanation || null,
+            questionType: question.type || 'multiple-choice',
             correctAnswer,
+            correctAnswers: question.type === 'multiple-correct' ? correctAnswer : undefined,
             playerAnswer,
             questionIndex: this.currentQuestionIndex,
             breakdown: breakdown
@@ -295,18 +299,15 @@ export class LocalGameSession {
     }
 
     /**
-     * Get the correct answer for a question
+     * Get the correct answer for a question. Field precedence follows
+     * ScoringService.getCorrectAnswerKey (services/scoring-service.js).
      * @param {Object} question - Question data
      * @returns {*} Correct answer
      */
     getCorrectAnswer(question) {
         switch (question.type) {
-            case 'multiple-choice':
-                // Quiz files use correctAnswer (index), fallback to correctIndex for compatibility
-                return question.correctAnswer !== undefined ? question.correctAnswer : question.correctIndex;
             case 'multiple-correct':
-                // Quiz files use correctAnswers (array), fallback to correctIndices for compatibility
-                return question.correctAnswers !== undefined ? question.correctAnswers : question.correctIndices;
+                return question.correctIndices || question.correctAnswers || [];
             case 'true-false':
                 // Quiz files may store as string "true"/"false" or boolean
                 // Normalize to boolean for comparison with player answer
@@ -315,11 +316,11 @@ export class LocalGameSession {
                 }
                 return question.correctAnswer;
             case 'numeric':
-                return question.numericAnswer !== undefined ? question.numericAnswer : question.correctAnswer;
+                return question.correctAnswer;
             case 'ordering':
-                return question.correctOrder;
-            default:
-                return question.correctAnswer !== undefined ? question.correctAnswer : question.correctIndex;
+                return question.correctOrder || [];
+            default: // multiple-choice, also when the type is missing
+                return question.correctIndex !== undefined ? question.correctIndex : question.correctAnswer;
         }
     }
 
@@ -336,7 +337,7 @@ export class LocalGameSession {
 
         // For numeric questions, pass tolerance
         if (type === 'numeric') {
-            options.tolerance = question.tolerance || SCORING.DEFAULT_NUMERIC_TOLERANCE || 0.1;
+            options.tolerance = question.tolerance ?? SCORING.DEFAULT_NUMERIC_TOLERANCE;
         }
 
         return QuestionTypeRegistry.scoreAnswer(type, playerAnswer, correctAnswer, options);
@@ -487,7 +488,7 @@ export class LocalGameSession {
         this.gameEndTime = performance.now();
 
         const totalTime = this.gameEndTime - this.gameStartTime;
-        const correctCount = this.playerAnswers.filter(a => a.isCorrect === true || (typeof a.isCorrect === 'number' && a.isCorrect >= 0.5)).length;
+        const correctCount = this.playerAnswers.filter(a => a.isCorrect === true || a.isCorrect === 1).length;
 
         // Check for personal best
         const isNewBest = this.updatePersonalBest(this.playerScore, totalTime);
