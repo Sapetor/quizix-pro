@@ -167,6 +167,24 @@ describe('spreadsheet batches', () => {
         expect(generator.batchInfo).toBeNull();
     });
 
+    test('a PDF that finishes loading after the spreadsheet replaces it', async () => {
+        let answerPdf;
+        const fetchQuestions = global.fetch;
+        global.fetch = jest.fn((url, options) => (String(url).includes('extract-pdf')
+            ? new Promise(resolve => { answerPdf = () => resolve(reply(200, { text: 'text of the PDF', pages: 1 })); })
+            : fetchQuestions(url, options)));
+
+        generator.uiHelpers.handleFileUpload(new window.File(['x'], 'slow.pdf'));
+        await uploadSheet('first.xlsx', sheet('First', 12));
+        answerPdf();
+        await until(() => byId('source-content').value === 'text of the PDF');
+        byId('question-count').value = '1';
+        await generate();
+
+        expect(requests[0].body.prompt).toContain('text of the PDF');
+        expect(quizManager.added).toEqual(['typed']);
+    });
+
     test('an unreadable second spreadsheet does not leave the first one behind', async () => {
         await uploadSheet('first.xlsx', sheet('First', 12));
         await generator.uiHelpers.handleExcelUpload(xlsxFile('empty.xlsx', []));

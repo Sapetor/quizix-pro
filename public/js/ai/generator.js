@@ -314,6 +314,9 @@ export class AIQuestionGenerator {
             questionCount = parseInt(dom.get('question-count')?.value) || 1;
             difficulty = dom.get('difficulty-level')?.value || 'medium';
 
+            // A PDF or web page that was still loading can have replaced the spreadsheet's text
+            if (this.batchInfo && !content?.startsWith('# Quiz Questions from Excel File:')) this.clearBatch();
+
             logger.debug('Form values:', { provider, content: content?.length, questionCount, difficulty });
 
             selectedTypes = [];
