@@ -769,7 +769,7 @@ A device that has a disconnected entry in the game resumes that entry, with its 
 #### Client -> Server: `player-rejoin`
 Rejoin after a reconnect. **Payload:** `{ "pin": "123456", "sessionToken": "..." }`
 
-On success the player gets `rejoin-success` (`{ playerName, score, currentQuestion, gameStatus, sessionToken, gamePin }`), `players-muted`, and the current question, reveal, or final `game-end` as applicable. On failure, including an invalid payload, the player gets `rejoin-failed` (`{ message, messageKey? }`).
+On success the player gets `rejoin-success` (`{ playerName, score, currentQuestion, gameStatus, sessionToken, gamePin, powerUps, consensusConfig }`; the last two are `null` when the game does not use them), `players-muted`, and the current question, reveal, or final `game-end` as applicable. On failure, including an invalid payload, the player gets `rejoin-failed` (`{ message, messageKey? }`).
 
 #### Client -> Server: `player-change-name`
 **Payload:** `{ "newName": "NewName" }` (1 to 50 characters). On success the player gets `name-changed` (`{ success, oldName, newName }`) and the room gets `player-list-update`.

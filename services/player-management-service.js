@@ -92,12 +92,21 @@ class PlayerManagementService {
             questionCount: game.quiz.questions.length,
             manualAdvancement: game.manualAdvancement || false,
             powerUpsEnabled: game.powerUpsEnabled || false,
-            consensusConfig: game.isConsensusMode ? {
-                enabled: true,
-                threshold: game.consensusConfig.threshold,
-                allowChat: game.consensusConfig.allowChat
-            } : null
+            consensusConfig: this._consensusConfigFor(game)
         });
+    }
+
+    /**
+     * Consensus settings for the client, or null when the mode is off.
+     * @param {Object} game - Game instance
+     * @returns {{enabled: boolean, threshold: number, allowChat: boolean}|null}
+     */
+    _consensusConfigFor(game) {
+        return game.isConsensusMode ? {
+            enabled: true,
+            threshold: game.consensusConfig.threshold,
+            allowChat: game.consensusConfig.allowChat
+        } : null;
     }
 
     /**
@@ -223,8 +232,7 @@ class PlayerManagementService {
                 delete returning.removedAt;
                 game.players.set(returning.id, returning);
             }
-            // The client reset its game state on leave (power-up bar, consensus
-            // mode) and rejoin-success does not restore it. Sent first, because
+            // The client reset its game state on leave. Sent first, because
             // game-started clears the question display that question-start fills.
             this._emitGameStarted(socket, game, pin);
             return this.handlePlayerRejoin(
@@ -644,7 +652,9 @@ class PlayerManagementService {
             sessionToken: sessionToken,
             gamePin: pin,
             // This player's own power-up state, so the client does not offer used ones
-            powerUps: foundPlayer.powerUps || null
+            powerUps: foundPlayer.powerUps || null,
+            // A reloaded page never got game-started, which carries this
+            consensusConfig: this._consensusConfigFor(game)
         });
 
         // Resync the host mute-all override after a reconnect (see handlePlayerJoin).

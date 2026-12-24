@@ -435,13 +435,15 @@ export class PowerUpManager {
         if (this.enabled) {
             this.showUI();
             this.updateAllButtons();
+            this.bindEventListeners();
         } else {
             this.hideUI();
         }
     }
 
     /**
-     * Bind event listeners to power-up buttons
+     * Bind event listeners to power-up buttons. Safe to call again:
+     * addEventListener ignores a handler that is already registered.
      */
     bindEventListeners() {
         const container = document.getElementById('power-ups-container');
