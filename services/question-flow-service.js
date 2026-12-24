@@ -9,6 +9,7 @@
  */
 
 const { ConsensusFlowService } = require('./consensus-flow-service');
+const { ScoringService } = require('./scoring-service');
 
 // Window over which per-answer host count updates are coalesced into one emit
 const ANSWER_COUNT_FLUSH_MS = 100;
@@ -46,7 +47,8 @@ function buildCorrectAnswerData(question) {
             break;
 
         case 'multiple-correct':
-            const correctAnswers = question.correctAnswers || [];
+            // The editor stores correctIndices, AI and older quizzes correctAnswers
+            const correctAnswers = ScoringService.getCorrectAnswerKey(question, 'multiple-correct');
             // Validate indices before accessing options array
             correctOption = correctAnswers
                 .filter(idx => question.options && idx >= 0 && idx < question.options.length)
@@ -87,7 +89,7 @@ function buildCorrectAnswerData(question) {
 
     // For multiple-correct questions, also send the correctAnswers array
     if (question.type === 'multiple-correct') {
-        data.correctAnswers = question.correctAnswers || [];
+        data.correctAnswers = ScoringService.getCorrectAnswerKey(question, 'multiple-correct');
     }
 
     // Ordering needs the canonical index order (not just the joined display

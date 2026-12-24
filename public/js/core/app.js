@@ -965,7 +965,7 @@ export class QuizGame {
                 question.options.forEach((option, optIndex) => {
                     const isCorrect = question.type === 'multiple-choice' ?
                         optIndex === question.correctAnswer :
-                        question.correctAnswers?.includes(optIndex);
+                        (question.correctIndices || question.correctAnswers)?.includes(optIndex);
 
                     questionHTML += `
                         <div class="preview-option ${isCorrect ? 'correct' : ''}">

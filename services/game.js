@@ -817,7 +817,8 @@ class Game {
                     options: q.options,
                     // correctIndex-only multiple-choice questions, as in the reveal payload
                     correctAnswer: q.correctAnswer ?? q.correctIndex,
-                    correctAnswers: q.correctAnswers,
+                    // Same precedence as ScoringService.getCorrectAnswerKey
+                    correctAnswers: q.correctIndices || q.correctAnswers,
                     correctOrder: q.correctOrder,
                     isPoll: q.isPoll === true,
                     difficulty: q.difficulty || 'medium',
