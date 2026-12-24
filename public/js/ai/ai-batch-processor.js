@@ -9,8 +9,8 @@ import { logger } from '../core/config.js';
 import { showAlert } from '../utils/translation-manager.js';
 import { unifiedErrorHandler as errorHandler } from '../utils/unified-error-handler.js';
 
-// Import extracted services
-import { excelQuestionParser } from './excel-question-parser.js';
+/** Pause between two batches */
+const BATCH_DELAY_MS = 2000;
 
 /**
  * AIBatchProcessor class handles batch processing of AI-generated questions
@@ -25,36 +25,58 @@ export class AIBatchProcessor {
     }
 
     /**
-     * Process batched generation for large Excel files
+     * Process all batches of a large Excel file, one after the other
      */
     async processBatchedGeneration() {
-        if (!this.generator.batchInfo) {
+        const batchInfo = this.generator.batchInfo;
+        if (!batchInfo) {
             logger.warn('processBatchedGeneration called without batch info');
             return;
         }
 
-        const { totalBatches, currentBatch, originalData, filename, batchSize } = this.generator.batchInfo;
+        const { totalBatches, totalQuestions } = batchInfo;
 
-        // Update status to show batch progress
-        const statusDiv = document.getElementById('generation-status');
-        if (statusDiv) {
-            // Ensure status div is visible for batch processing
-            statusDiv.classList.remove('hidden');
+        try {
+            for (; batchInfo.currentBatch <= totalBatches; batchInfo.currentBatch++) {
+                if (batchInfo.currentBatch > 1) {
+                    // Add delay between batches to be respectful to APIs
+                    await new Promise(resolve => setTimeout(resolve, BATCH_DELAY_MS));
+                }
+                if (!await this.processBatch(batchInfo)) return;
+            }
 
-            const statusText = statusDiv.querySelector('span');
-            if (statusText) {
-                statusText.textContent = `Processing batch ${currentBatch} of ${totalBatches}...`;
-            } else {
-                // Create status text if it doesn't exist
-                const newStatusText = document.createElement('span');
-                newStatusText.textContent = `Processing batch ${currentBatch} of ${totalBatches}...`;
-                statusDiv.appendChild(newStatusText);
+            this.playCompletionChime();
+            this.generator.closeModalMethod();
+            showAlert(`All ${totalBatches} batches completed! ${totalQuestions} questions generated successfully.`, 'success');
+        } finally {
+            // Unless the user has already put in other content, drop the spreadsheet.
+            // Its text goes too: it is only the first batch.
+            if (this.generator.batchInfo === batchInfo) {
+                this.generator.clearBatch();
+                const content = document.getElementById('source-content');
+                const fileInput = document.getElementById('content-file');
+                if (content) content.value = '';
+                if (fileInput) fileInput.value = '';
+                this.generator.uiHelpers.detectContentType('');
             }
         }
+    }
 
-        // Process next batch
+    /**
+     * Generate the questions of the current batch and add them to the quiz
+     * @param {Object} batchInfo - Batch info of the running file
+     * @returns {Promise<boolean>} - False when the run has to stop
+     */
+    async processBatch(batchInfo) {
+        const { totalBatches, currentBatch, originalData, filename, batchSize, totalQuestions } = batchInfo;
+
+        const statusText = document.getElementById('generation-status')?.querySelector('span');
+        if (statusText) {
+            statusText.textContent = `Processing batch ${currentBatch} of ${totalBatches}...`;
+        }
+
         const batchStart = (currentBatch - 1) * batchSize;
-        const batchEnd = Math.min(batchStart + batchSize, this.generator.batchInfo.totalQuestions);
+        const batchEnd = Math.min(batchStart + batchSize, totalQuestions);
         logger.debug(`Processing batch ${currentBatch}: questions ${batchStart + 1}-${batchEnd}`);
 
         const structuredText = this.generator.convertExcelToStructuredText(
@@ -87,42 +109,14 @@ export class AIBatchProcessor {
             }
         );
 
-        if (questions && questions.length > 0) {
-            // Process questions for this batch
-            await this.generator.processGeneratedQuestions(questions, false);
-
-            logger.debug(`Batch ${currentBatch} completed: ${questions.length} questions processed`);
-
-            // Check if we have more batches
-            if (currentBatch < totalBatches) {
-                // Prepare next batch
-                this.generator.batchInfo.currentBatch++;
-
-                // Add delay between batches to be respectful to APIs
-                setTimeout(() => {
-                    this.processBatchedGeneration();
-                }, 2000); // 2-second delay between batches
-            } else {
-                // All batches complete!
-                this.playCompletionChime();
-                this.generator.closeModalMethod();
-                showAlert(`All ${totalBatches} batches completed! ${this.generator.batchInfo.totalQuestions} questions generated successfully.`, 'success');
-
-                // Reset batch info
-                this.generator.batchInfo = null;
-                this.generator.isGenerating = false;
-
-                // Reset UI
-                const generateBtn = document.getElementById('generate-questions');
-                const statusDiv = document.getElementById('generation-status');
-                if (generateBtn) generateBtn.disabled = false;
-                if (statusDiv) statusDiv.classList.add('hidden');
-            }
-        } else {
+        if (!questions || questions.length === 0) {
             showAlert(`Batch ${currentBatch} generated no questions`, 'warning');
-            this.generator.batchInfo = null;
-            this.generator.isGenerating = false;
+            return false;
         }
+
+        await this.generator.processGeneratedQuestions(questions, false);
+        logger.debug(`Batch ${currentBatch} completed: ${questions.length} questions processed`);
+        return true;
     }
 
     /**

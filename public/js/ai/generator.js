@@ -133,7 +133,15 @@ export class AIQuestionGenerator {
             }
         };
         this.eventHandlers.fileChange = (e) => this.uiHelpers.handleFileUpload(e.target.files[0]);
-        this.eventHandlers.contentInput = (e) => this.uiHelpers.detectContentType(e.target.value);
+        this.eventHandlers.contentInput = (e) => {
+            if (this.batchInfo) {
+                this.clearBatch();
+                // Lets the user pick the same file again
+                const fileInput = dom.get('content-file');
+                if (fileInput) fileInput.value = '';
+            }
+            this.uiHelpers.detectContentType(e.target.value);
+        };
         this.eventHandlers.generateClick = () => this.generateQuestions();
         this.eventHandlers.cancelClick = () => this.closeModalMethod();
         this.eventHandlers.apiKeyBlur = async (e) => {
@@ -355,7 +363,12 @@ export class AIQuestionGenerator {
         const statusDiv = dom.get('generation-status');
 
         if (generateBtn) generateBtn.disabled = true;
-        if (statusDiv) statusDiv.classList.remove('hidden');
+        if (statusDiv) {
+            // An earlier run can have left its batch or retry number here
+            const statusText = statusDiv.querySelector('span');
+            if (statusText) statusText.textContent = translationManager.getTranslationSync('generating_questions');
+            statusDiv.classList.remove('hidden');
+        }
 
         try {
             logger.debug('Starting question generation with provider:', provider);
@@ -589,6 +602,14 @@ export class AIQuestionGenerator {
     // Delegate to UI helpers for content detection
     detectContentType(content) {
         return this.uiHelpers.detectContentType(content);
+    }
+
+    /**
+     * Forget the uploaded spreadsheet, so that generation uses the content textarea
+     */
+    clearBatch() {
+        this.batchInfo = null;
+        excelQuestionParser.resetBatch();
     }
 
     // Excel processing delegates

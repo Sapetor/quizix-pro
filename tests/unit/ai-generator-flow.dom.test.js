@@ -1,0 +1,221 @@
+/**
+ * @jest-environment jsdom
+ *
+ * AI question generator, driven through its DOM: real generator, helpers, Excel
+ * parser and provider service. Only the network, the key store, translations
+ * and toasts are replaced.
+ */
+
+const mockKeys = {};
+jest.mock('../../public/js/services/secure-storage-service.js', () => {
+    class SecureStorage {
+        static isSupported() { return false; }
+        async getSecureItem(key) { return mockKeys[key] ?? null; }
+        async setSecureItem() { return true; }
+    }
+    return { secureStorage: new SecureStorage() };
+});
+jest.mock('../../public/js/utils/toast-notifications.js', () => ({
+    toastNotifications: { show: jest.fn(), success: jest.fn(), error: jest.fn(), warning: jest.fn(), info: jest.fn() }
+}));
+
+// The parser reads window.XLSX when it is imported, so the modules load after it is set.
+let XLSX, AIQuestionGenerator, toastNotifications, dom;
+beforeAll(() => {
+    XLSX = require('../../public/libs/sheetjs/xlsx.full.min.js');
+    window.XLSX = XLSX;
+    ({ AIQuestionGenerator } = require('../../public/js/ai/generator.js'));
+    ({ dom } = require('../../public/js/utils/dom.js'));
+    ({ toastNotifications } = require('../../public/js/utils/toast-notifications.js'));
+});
+
+const HEADER = ['Question', 'Option A', 'Option B', 'Option C', 'Option D', 'Correct'];
+
+/** Sheet with `count` questions named "<name> 1", "<name> 2", ... */
+const sheet = (name, count) => [HEADER, ...Array.from({ length: count }, (_, i) =>
+    [`${name} ${i + 1}`, 'w', 'x', 'y', 'z', 'B'])];
+
+function xlsxFile(name, rows) {
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), 'S1');
+    return new File([XLSX.write(book, { type: 'array', bookType: 'xlsx' })], name);
+}
+
+const byId = (id) => document.getElementById(id);
+const until = async (condition, ms = 3000) => {
+    const end = Date.now() + ms;
+    while (!condition()) {
+        if (Date.now() > end) throw new Error('Timed out waiting for condition');
+        await new Promise(resolve => setTimeout(resolve, 5));
+    }
+};
+
+/** Answer a provider request with one question per "Question N:" in its prompt. */
+function questionsFor(body) {
+    const texts = [...body.prompt.matchAll(/^ {2}Question: (.*)$/gm)].map(m => m[1]);
+    return (texts.length > 0 ? texts : ['typed']).map(question => (
+        { question, type: 'multiple-choice', options: ['w', 'x', 'y', 'z'], correctAnswer: 1 }
+    ));
+}
+
+const reply = (status, body) => ({
+    ok: status < 400, status, statusText: '', json: async () => body, text: async () => JSON.stringify(body)
+});
+const claudeReply = (body) => reply(200, { content: [{ text: JSON.stringify(questionsFor(body)) }] });
+
+let generator, quizManager, requests, respond;
+
+beforeEach(() => {
+    document.body.innerHTML = `
+        <div id="ai-generator-modal"></div>
+        <select id="ai-provider"><option>claude</option><option>gemini</option><option>openai</option><option>ollama</option></select>
+        <textarea id="source-content"></textarea>
+        <input type="file" id="content-file">
+        <input id="source-url"><button id="fetch-url-btn"></button>
+        <input type="number" id="question-count" value="1">
+        <input type="checkbox" id="type-multiple-choice" checked>
+        <button id="generate-questions"></button>
+        <div id="generation-status" class="hidden"><span></span></div>`;
+    dom.clearCache();
+    for (const key of Object.keys(mockKeys)) delete mockKeys[key];
+    mockKeys.api_key_claude = 'sk-browser';
+
+    // Skip the pauses between batches and retries
+    const realSetTimeout = global.setTimeout;
+    jest.spyOn(global, 'setTimeout').mockImplementation((fn, ms) => realSetTimeout(fn, ms >= 1000 ? 0 : ms));
+
+    requests = [];
+    respond = (_url, body) => claudeReply(body);
+    global.fetch = jest.fn(async (url, options) => {
+        const body = JSON.parse(options.body);
+        requests.push({ url: String(url), body });
+        return respond(String(url), body);
+    });
+
+    quizManager = { added: [], async addGeneratedQuestion(q) { this.added.push(q.question); } };
+    generator = new AIQuestionGenerator();
+    generator.setQuizManager(quizManager);
+    generator.batchProcessor.playCompletionChime = () => {};
+    generator.questionPreview.showQuestionPreview = (questions) => generator.processGeneratedQuestions(questions, false);
+});
+
+afterEach(() => {
+    generator.cleanup();
+    global.setTimeout.mockRestore();
+    delete global.fetch;
+});
+
+/** Upload a spreadsheet and wait until its text is shown. */
+async function uploadSheet(filename, rows) {
+    generator.uiHelpers.handleFileUpload(xlsxFile(filename, rows));
+    await until(() => byId('source-content').value.includes(filename));
+}
+
+async function generate() {
+    await generator.generateQuestions();
+    await until(() => !generator.isGenerating);
+}
+
+function type(text) {
+    byId('source-content').value = text;
+    byId('source-content').dispatchEvent(new Event('input'));
+}
+
+const names = (name, count) => Array.from({ length: count }, (_, i) => `${name} ${i + 1}`);
+
+describe('spreadsheet batches', () => {
+    test('a second upload generates from the second file', async () => {
+        await uploadSheet('first.xlsx', sheet('First', 12));
+        await uploadSheet('second.xlsx', sheet('Second', 15));
+        await generate();
+
+        expect(requests[0].body.prompt).toContain('Second 1\n');
+        expect(quizManager.added).toEqual(names('Second', 15));
+    });
+
+    test('a small second file is not replaced by the first one', async () => {
+        await uploadSheet('first.xlsx', sheet('First', 12));
+        await uploadSheet('second.xlsx', sheet('Second', 1));
+        await generate();
+
+        expect(quizManager.added).toEqual(['Second 1']);
+    });
+
+    test('typed text replaces the uploaded spreadsheet', async () => {
+        await uploadSheet('first.xlsx', sheet('First', 12));
+        type('A text about volcanoes');
+        byId('question-count').value = '1';
+        await generate();
+
+        expect(requests[0].body.prompt).toContain('A text about volcanoes');
+        expect(quizManager.added).toEqual(['typed']);
+    });
+
+    test('another file type and a web page replace the uploaded spreadsheet', async () => {
+        await uploadSheet('first.xlsx', sheet('First', 12));
+        generator.uiHelpers.handleFileUpload(new File(['plain text file'], 'notes.txt'));
+        await until(() => byId('source-content').value === 'plain text file');
+        expect(generator.batchInfo).toBeNull();
+
+        await uploadSheet('first.xlsx', sheet('First', 12));
+        respond = () => reply(200, { text: 'web page text '.repeat(10), title: 't', wordCount: 30 });
+        byId('source-url').value = 'https://example.com/';
+        await generator.uiHelpers.handleUrlFetch();
+        expect(generator.batchInfo).toBeNull();
+    });
+
+    test('an unreadable second spreadsheet does not leave the first one behind', async () => {
+        await uploadSheet('first.xlsx', sheet('First', 12));
+        await generator.uiHelpers.handleExcelUpload(xlsxFile('empty.xlsx', []));
+
+        expect(byId('source-content').value).toBe('');
+    });
+
+    test('a finished run leaves no spreadsheet behind and holds the button until its last batch', async () => {
+        await uploadSheet('first.xlsx', sheet('First', 25));
+        const enabledDuring = [];
+        respond = (_url, body) => {
+            enabledDuring.push(!byId('generate-questions').disabled);
+            return claudeReply(body);
+        };
+        await generate();
+
+        expect(quizManager.added).toEqual(names('First', 25));
+        expect(enabledDuring).toEqual([false, false, false]);
+        expect(generator.batchInfo).toBeNull();
+        expect(byId('source-content').value).toBe('');
+        expect(byId('generate-questions').disabled).toBe(false);
+    });
+
+    test('a run that fails in a later batch leaves no spreadsheet behind', async () => {
+        await uploadSheet('first.xlsx', sheet('First', 25));
+        respond = (_url, body) => (requests.length === 2 ? reply(500, { error: 'boom' }) : claudeReply(body));
+        await generate();
+
+        expect(requests).toHaveLength(2);
+        expect(generator.batchInfo).toBeNull();
+        expect(byId('source-content').value).toBe('');
+
+        type('A text about volcanoes');
+        let status;
+        respond = (_url, body) => {
+            status = byId('generation-status').textContent;
+            return claudeReply(body);
+        };
+        await generate();
+        expect(status).not.toContain('batch');
+        expect(requests[2].body.prompt).toContain('A text about volcanoes');
+    });
+
+    test('text typed during a run is kept and does not break the run', async () => {
+        await uploadSheet('first.xlsx', sheet('First', 12));
+        respond = (_url, body) => {
+            if (requests.length === 1) type('next text');
+            return claudeReply(body);
+        };
+        await generate();
+
+        expect(quizManager.added).toEqual(names('First', 12));
+        expect(byId('source-content').value).toBe('next text');
+    });
+});

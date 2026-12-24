@@ -250,11 +250,12 @@ export class ExcelQuestionParser {
         const format = this.detectFormat(jsonData);
 
         if (batchSize === null) {
+            this.resetBatch();
             this.unmatchedQuestions = this.findUnmatchedQuestions(jsonData, format);
         }
 
         // Setup batch info if needed
-        if (totalRows > optimalBatchSize && batchSize === null && !this.batchInfo) {
+        if (totalRows > optimalBatchSize && batchSize === null) {
             this.batchInfo = {
                 totalQuestions: totalRows,
                 batchSize: optimalBatchSize,
@@ -399,6 +400,7 @@ export class ExcelQuestionParser {
     resetBatch() {
         this.batchInfo = null;
         this.detectedQuestionCount = 0;
+        this.unmatchedQuestions = [];
     }
 
     /**

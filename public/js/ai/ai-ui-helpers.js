@@ -526,6 +526,8 @@ export class AIUIHelpers {
     handleFileUpload(file) {
         if (!file) return;
 
+        this.generator.clearBatch();
+
         const fileExtension = file.name.toLowerCase().split('.').pop();
 
         // Check if file is Excel format
@@ -742,6 +744,8 @@ export class AIUIHelpers {
             return;
         }
 
+        this.generator.clearBatch();
+
         // Show loading state
         contentTextarea.value = translationManager.getTranslationSync('fetching_url') || 'Fetching content...';
         contentTextarea.disabled = true;
@@ -873,6 +877,9 @@ export class AIUIHelpers {
             }
         } catch (error) {
             logger.error('Excel processing failed:', error);
+            // The text of an earlier spreadsheet is only its first batch
+            const contentTextarea = dom.get('source-content');
+            if (contentTextarea) contentTextarea.value = '';
             showAlert('failed_process_excel', [error.message]);
         }
     }
