@@ -159,14 +159,14 @@ export class QuizGame {
 
             // Validate file type
             if (!file.type.startsWith('image/')) {
-                translationManager.showAlert('please_select_image');
+                showErrorAlert('please_select_image');
                 return;
             }
 
             // Validate file size (5MB limit)
             const maxSize = 5 * 1024 * 1024; // 5MB
             if (file.size > maxSize) {
-                translationManager.showAlert('image_too_large');
+                showErrorAlert('image_too_large');
                 return;
             }
 
@@ -212,7 +212,7 @@ export class QuizGame {
 
         } catch (error) {
             logger.error('Image upload failed:', error);
-            translationManager.showAlert('image_upload_failed');
+            showErrorAlert('image_upload_failed');
 
             // Reset the file input
             inputElement.value = '';
@@ -332,7 +332,7 @@ export class QuizGame {
 
             const file = files[0];
             if (!file.type.startsWith('image/')) {
-                translationManager.showAlert('please_select_image');
+                showErrorAlert('please_select_image');
                 return;
             }
 
@@ -1587,7 +1587,7 @@ export class QuizGame {
         } catch (error) {
             logger.error('Failed to lazy load Results Viewer:', error);
             // Show fallback error message
-            translationManager.showAlert('results_viewer_failed');
+            showErrorAlert('results_viewer_failed');
         }
     }
 
