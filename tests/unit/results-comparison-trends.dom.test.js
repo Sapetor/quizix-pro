@@ -9,6 +9,7 @@ import {
     calculateComparativeMetrics,
     createComparisonChart
 } from '../../public/js/utils/results-viewer/results-analytics.js';
+import { ResultsExporter } from '../../public/js/utils/results-viewer/results-exporter.js';
 import { createComparisonResultsModal } from '../../public/js/utils/results-viewer/results-comparison.js';
 
 const right = { answer: 1, isCorrect: true, points: 100, timeMs: 1000 };
@@ -45,6 +46,33 @@ test('a session nobody answered gives no overall trend', () => {
     const metrics = calculateComparativeMetrics([session(1, [mc], [null]), session(2, [mc], [right])]);
     expect(metrics.overallTrend).toBe(0);
     expect(metrics.trendDirection).toBe('stable');
+});
+
+test('sessions saved without question data still have an overall trend', () => {
+    document.body.innerHTML = '<canvas id="c"></canvas>';
+    global.Chart = function(_ctx, config) { this.config = config; };
+    const metrics = calculateComparativeMetrics([
+        session(1, undefined, [right, right]), session(2, undefined, [right, wrong])
+    ]);
+    expect(metrics.overallTrend).toBe(-50);
+    expect(metrics.trendDirection).toBe('declining');
+    expect(createComparisonChart('c', metrics.sessions).config.data.datasets[0].data).toEqual([100, 50]);
+    delete global.Chart;
+});
+
+test('the comparison PDF shows N/A for a session with nothing graded', async () => {
+    const lines = [];
+    const doc = new Proxy({}, {
+        get: (_doc, name) => name === 'internal'
+            ? { pageSize: { getWidth: () => 210 } }
+            : (...args) => { if (name === 'text') lines.push(args[0]); }
+    });
+    window.jspdf = { jsPDF: function() { return doc; } };
+    const metrics = calculateComparativeMetrics([session(1, [poll], [vote]), session(2, [mc], [right])]);
+    await new ResultsExporter().exportComparisonToPDF(metrics, 'T');
+    const rates = lines.filter(line => line.startsWith('export_session_label')).map(line => line.split(' | ')[2]);
+    expect(rates).toEqual(['N/A export_success_rate_label', '100.0% export_success_rate_label']);
+    delete window.jspdf;
 });
 
 test.each([

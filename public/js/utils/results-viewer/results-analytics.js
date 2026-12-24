@@ -13,6 +13,7 @@ import {
     resolveCorrectAnswerLabel,
     normalizeAnswerRecord,
     isPollAt,
+    getGradedQuestionIndices,
     getOverallSuccessRate
 } from './answer-format.js';
 
@@ -995,7 +996,7 @@ export function createComparisonChart(canvasId, sessionsData) {
     const colors = theme.categorical;
 
     // Overall average dataset (always shown). A null draws a gap.
-    const avgData = sessionsData.map(s => s.summary.answeredQuestions > 0 ? s.overallSuccessRate : null);
+    const avgData = sessionsData.map(s => s.overallSuccessRate);
 
     // The average is the headline, so it reads as ink rather than as another
     // categorical series (and stays visible when the theme flips).
@@ -1093,7 +1094,9 @@ export function calculateComparativeMetrics(resultsArray) {
             participantCount: result.results?.length || 0,
             questionAnalytics: analytics,
             summary: summary,
-            overallSuccessRate: getOverallSuccessRate(result)
+            // From the answers, not the summary: older files have no question data.
+            // Null when nothing was graded.
+            overallSuccessRate: getGradedQuestionIndices(result).length > 0 ? getOverallSuccessRate(result) : null
         };
     });
 
@@ -1103,7 +1106,7 @@ export function calculateComparativeMetrics(resultsArray) {
     // Calculate trends
     const firstSession = sessions[0];
     const lastSession = sessions[sessions.length - 1];
-    const bothGraded = firstSession.summary.answeredQuestions > 0 && lastSession.summary.answeredQuestions > 0;
+    const bothGraded = firstSession.overallSuccessRate !== null && lastSession.overallSuccessRate !== null;
     const overallTrend = bothGraded ? lastSession.overallSuccessRate - firstSession.overallSuccessRate : 0;
 
     // Per-question trends

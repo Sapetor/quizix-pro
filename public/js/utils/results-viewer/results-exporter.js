@@ -622,7 +622,8 @@ export class ResultsExporter {
                 }
 
                 const date = new Date(session.date).toLocaleDateString();
-                doc.text(`${getTranslation('export_session_label', [idx + 1])}: ${date} | ${session.participantCount} ${getTranslation('analytics_participants_label').toLowerCase()} | ${session.overallSuccessRate.toFixed(1)}% ${getTranslation('export_success_rate_label').toLowerCase()}`, margin, yPos);
+                const rate = session.overallSuccessRate === null ? 'N/A' : `${session.overallSuccessRate.toFixed(1)}%`;
+                doc.text(`${getTranslation('export_session_label', [idx + 1])}: ${date} | ${session.participantCount} ${getTranslation('analytics_participants_label').toLowerCase()} | ${rate} ${getTranslation('export_success_rate_label').toLowerCase()}`, margin, yPos);
                 yPos += 6;
             });
 
