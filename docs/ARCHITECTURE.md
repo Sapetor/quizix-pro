@@ -65,7 +65,7 @@ quizix-pro/
 - REST API: routers in `routes/` plus `POST /api/save-quiz` and `GET /api/ping` in `server.js`
 - Multer file upload with security validation (`routes/file-uploads.js`)
 - Compression middleware for mobile optimization
-- AI integration proxy for Claude, Gemini and Ollama (`routes/ai-generation.js`); OpenAI is called directly from the browser
+- AI integration proxy for Claude, Gemini, OpenAI and Ollama (`routes/ai-generation.js`); the browser calls none of them directly, because the CSP allows connections to this server only
 
 Other server behaviour:
 - `app.set('trust proxy', 'loopback')`: `req.ip` trusts only a loopback proxy such as a co-located Cloudflare tunnel.
@@ -122,7 +122,7 @@ Other server behaviour:
 - `GET /ready` - Kubernetes readiness probe
 - `POST /upload` - Secure image upload
 - `GET /api/qr/:pin` - Generate QR code
-- `POST /api/claude/generate`, `POST /api/gemini/generate`, `/api/ollama/*` - AI question generation proxy
+- `POST /api/claude/generate`, `POST /api/gemini/generate`, `POST /api/openai/generate`, `/api/ollama/*` - AI question generation proxy
 - `POST /api/extract-pdf`, `/api/extract-docx`, `/api/extract-pptx` - Document text extraction
 - `POST /api/auth/signup`, `/login`, `/logout`, `GET /api/auth/me` - Optional user accounts
 

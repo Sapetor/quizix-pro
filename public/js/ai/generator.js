@@ -44,6 +44,9 @@ import { AIQuestionPreview } from './ai-question-preview.js';
 import { AIBatchProcessor } from './ai-batch-processor.js';
 import { AIUIHelpers } from './ai-ui-helpers.js';
 
+// Most questions in one request to a paid provider (numQuestions in services/validation-schemas.js)
+const MAX_QUESTIONS_PER_REQUEST = 50;
+
 export class AIQuestionGenerator {
     constructor() {
         this.isGenerating = false;
@@ -133,7 +136,15 @@ export class AIQuestionGenerator {
             }
         };
         this.eventHandlers.fileChange = (e) => this.uiHelpers.handleFileUpload(e.target.files[0]);
-        this.eventHandlers.contentInput = (e) => this.uiHelpers.detectContentType(e.target.value);
+        this.eventHandlers.contentInput = (e) => {
+            if (this.batchInfo) {
+                this.clearBatch();
+                // Lets the user pick the same file again
+                const fileInput = dom.get('content-file');
+                if (fileInput) fileInput.value = '';
+            }
+            this.uiHelpers.detectContentType(e.target.value);
+        };
         this.eventHandlers.generateClick = () => this.generateQuestions();
         this.eventHandlers.cancelClick = () => this.closeModalMethod();
         this.eventHandlers.apiKeyBlur = async (e) => {
@@ -303,6 +314,9 @@ export class AIQuestionGenerator {
             questionCount = parseInt(dom.get('question-count')?.value) || 1;
             difficulty = dom.get('difficulty-level')?.value || 'medium';
 
+            // A PDF or web page that was still loading can have replaced the spreadsheet's text
+            if (this.batchInfo && !content?.startsWith('# Quiz Questions from Excel File:')) this.clearBatch();
+
             logger.debug('Form values:', { provider, content: content?.length, questionCount, difficulty });
 
             selectedTypes = [];
@@ -332,6 +346,13 @@ export class AIQuestionGenerator {
                 return;
             }
 
+            // Spreadsheet batches send their own, smaller count; Ollama has no limit
+            if (questionCount > MAX_QUESTIONS_PER_REQUEST && !this.batchInfo && aiProviderService.requiresApiKey(provider)) {
+                this.showSimpleErrorPopup('Too Many Questions', `At most ${MAX_QUESTIONS_PER_REQUEST} questions can be generated at once.\n\nPlease enter a smaller number of questions and generate the rest in a second run.`);
+                this.isGenerating = false;
+                return;
+            }
+
         } catch (error) {
             logger.error('Validation error:', error);
             this.showSimpleErrorPopup('Validation Error', `Form validation failed: ${error.message}\n\nPlease check your inputs and try again.`);
@@ -341,21 +362,16 @@ export class AIQuestionGenerator {
 
         this.requestedQuestionCount = questionCount;
 
-        if (aiProviderService.requiresApiKey(provider)) {
-            const apiKey = await secureStorage.getSecureItem(`api_key_${provider}`);
-            if (!apiKey || apiKey.trim().length === 0) {
-                logger.warn(`Missing or empty API key for provider: ${provider}`);
-                this.showApiKeyErrorPopup(provider, 'missing');
-                this.isGenerating = false;
-                return;
-            }
-        }
-
         const generateBtn = dom.get('generate-questions');
         const statusDiv = dom.get('generation-status');
 
         if (generateBtn) generateBtn.disabled = true;
-        if (statusDiv) statusDiv.classList.remove('hidden');
+        if (statusDiv) {
+            // An earlier run can have left its batch or retry number here
+            const statusText = statusDiv.querySelector('span');
+            if (statusText) statusText.textContent = translationManager.getTranslationSync('generating_questions');
+            statusDiv.classList.remove('hidden');
+        }
 
         try {
             logger.debug('Starting question generation with provider:', provider);
@@ -400,19 +416,7 @@ export class AIQuestionGenerator {
                 } catch (providerError) {
                     logger.debug(`Provider error on attempt ${attempt}:`, providerError.message);
 
-                    if (providerError.message.includes('Invalid') && providerError.message.includes('API key')) {
-                        this.showApiKeyErrorPopup(provider, 'invalid', providerError.message);
-                        return;
-                    } else if (providerError.message.includes('401') || providerError.message.includes('Unauthorized')) {
-                        this.showApiKeyErrorPopup(provider, 'invalid', 'Unauthorized - please check your API key');
-                        return;
-                    } else if (providerError.message.includes('429') || providerError.message.includes('rate limit')) {
-                        this.showApiKeyErrorPopup(provider, 'network', 'Rate limit exceeded - please try again in a few minutes');
-                        return;
-                    } else if (providerError.message.includes('quota') || providerError.message.includes('billing')) {
-                        this.showApiKeyErrorPopup(provider, 'invalid', 'Account quota exceeded or billing issue - please check your account');
-                        return;
-                    }
+                    if (this.showProviderError(provider, providerError)) return;
 
                     const isJsonError = providerError.message.includes('Invalid JSON') ||
                                        providerError.message.includes('JSON parsing') ||
@@ -452,6 +456,39 @@ export class AIQuestionGenerator {
             if (generateBtn) generateBtn.disabled = false;
             if (statusDiv) statusDiv.classList.add('hidden');
             this.isGenerating = false;
+        }
+    }
+
+    /**
+     * Show the popup for a provider error that a retry cannot fix
+     * @param {string} provider - Provider key
+     * @param {Error} error - Error from the provider service
+     * @returns {boolean} False when nothing was shown and a retry may help
+     */
+    showProviderError(provider, error) {
+        if (error.messageKey === 'error_api_key_required') {
+            this.showApiKeyErrorPopup(provider, 'missing');
+            return true;
+        }
+        if (error.messageKey === 'error_auth_required') {
+            this.showApiKeyErrorPopup(provider, 'signin');
+            return true;
+        }
+
+        switch (error.status) {
+            case 400:
+            case 401:
+            case 403:
+                this.showApiKeyErrorPopup(provider, 'invalid', error.message);
+                return true;
+            case 402:
+                this.showApiKeyErrorPopup(provider, 'invalid', 'Account quota exceeded or billing issue - please check your account');
+                return true;
+            case 429:
+                this.showApiKeyErrorPopup(provider, 'network', 'Rate limit exceeded - please try again in a few minutes');
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -523,53 +560,39 @@ export class AIQuestionGenerator {
     async generateWithClaude(prompt) {
         logger.debug('generateWithClaude called');
 
-        try {
-            const modelSelect = dom.get('claude-model');
-            const selectedModel = modelSelect?.value || 'claude-sonnet-4-5';
+        const modelSelect = dom.get('claude-model');
+        const selectedModel = modelSelect?.value || 'claude-sonnet-4-5';
 
-            const rawResponse = await aiProviderService.generateWithClaude(prompt, {
-                model: selectedModel,
-                numQuestions: this.requestedQuestionCount || 5,
-                contentFlags: this.lastContentInfo ? {
-                    needsLatex: this.lastContentInfo.needsLatex,
-                    needsCodeBlocks: this.lastContentInfo.needsCodeBlocks,
-                    language: this.lastContentInfo.language
-                } : null
-            });
+        const rawResponse = await aiProviderService.generateWithClaude(prompt, {
+            model: selectedModel,
+            numQuestions: this.requestedQuestionCount || 5,
+            contentFlags: this.lastContentInfo ? {
+                needsLatex: this.lastContentInfo.needsLatex,
+                needsCodeBlocks: this.lastContentInfo.needsCodeBlocks,
+                language: this.lastContentInfo.language
+            } : null
+        });
 
-            return this.parseAIResponse(rawResponse);
-
-        } catch (error) {
-            logger.debug('Claude generation error caught:', error.message);
-            this.showSimpleErrorPopup('Claude Error', error.message, '\u274C');
-            throw error;
-        }
+        return this.parseAIResponse(rawResponse);
     }
 
     async generateWithGemini(prompt) {
         logger.debug('generateWithGemini called');
 
-        try {
-            const modelSelect = dom.get('gemini-model');
-            const selectedModel = modelSelect?.value || 'gemini-2.5-flash';
+        const modelSelect = dom.get('gemini-model');
+        const selectedModel = modelSelect?.value || 'gemini-2.5-flash';
 
-            const rawResponse = await aiProviderService.generateWithGemini(prompt, {
-                model: selectedModel,
-                numQuestions: this.requestedQuestionCount || 5,
-                contentFlags: this.lastContentInfo ? {
-                    needsLatex: this.lastContentInfo.needsLatex,
-                    needsCodeBlocks: this.lastContentInfo.needsCodeBlocks,
-                    language: this.lastContentInfo.language
-                } : null
-            });
+        const rawResponse = await aiProviderService.generateWithGemini(prompt, {
+            model: selectedModel,
+            numQuestions: this.requestedQuestionCount || 5,
+            contentFlags: this.lastContentInfo ? {
+                needsLatex: this.lastContentInfo.needsLatex,
+                needsCodeBlocks: this.lastContentInfo.needsCodeBlocks,
+                language: this.lastContentInfo.language
+            } : null
+        });
 
-            return this.parseAIResponse(rawResponse);
-
-        } catch (error) {
-            logger.debug('Gemini generation error caught:', error.message);
-            this.showSimpleErrorPopup('Gemini Error', error.message, '\u274C');
-            throw error;
-        }
+        return this.parseAIResponse(rawResponse);
     }
 
     parseAIResponse(responseText) {
@@ -591,6 +614,14 @@ export class AIQuestionGenerator {
         return this.uiHelpers.detectContentType(content);
     }
 
+    /**
+     * Forget the uploaded spreadsheet, so that generation uses the content textarea
+     */
+    clearBatch() {
+        this.batchInfo = null;
+        excelQuestionParser.resetBatch();
+    }
+
     // Excel processing delegates
     convertExcelToStructuredText(jsonData, filename, batchStart = 0, batchSize = null) {
         const provider = dom.get('ai-provider')?.value || 'ollama';
@@ -608,6 +639,10 @@ export class AIQuestionGenerator {
         return excelQuestionParser.formatDataWithDetection(jsonData, filename, batchStart, batchSize);
     }
 
+    /**
+     * Validate generated questions and add them to the quiz
+     * @returns {Promise<number>} Number of questions added
+     */
     async processGeneratedQuestions(questions, showAlerts = true) {
         logger.debug('ProcessGeneratedQuestions - Starting with questions:', questions.length);
 
@@ -674,6 +709,7 @@ export class AIQuestionGenerator {
                 valid: validCount,
                 invalid: invalidCount
             });
+            return validCount;
 
         } else {
             logger.warn('ProcessGeneratedQuestions - Window.game.quizManager not available, using fallback');
@@ -681,6 +717,7 @@ export class AIQuestionGenerator {
                 detail: { questions }
             });
             document.dispatchEvent(event);
+            return questions.length;
         }
     }
 
@@ -821,6 +858,12 @@ export class AIQuestionGenerator {
             title = 'API Key Required';
             message = `Please enter your API key for ${providerName}`;
             icon = '\uD83D\uDD11';
+        } else if (errorType === 'signin') {
+            title = 'Sign In Required';
+            message = aiProviderService.requiresApiKey(provider)
+                ? `Sign in to use the server's key for ${providerName}, or enter your own API key.`
+                : `Sign in to use ${providerName} on this server.`;
+            icon = '\uD83D\uDD11';
         } else {
             title = `${providerName} Error`;
             message = `There was an issue with ${providerName}. Please check your API key.`;
@@ -835,10 +878,8 @@ export class AIQuestionGenerator {
 
         // Use document.getElementById directly (not dom.get) because these are
         // ephemeral elements — the dom cache returns stale removed elements
-        const existingModal = document.getElementById('simple-error-modal');
-        if (existingModal) {
-            existingModal.remove();
-        }
+        // An open popup is closed through its button, which also unlocks scrolling
+        document.getElementById('simple-error-ok')?.click();
 
         const safeIcon = escapeHtml(icon || '\u274C');
         const safeTitle = escapeHtml(title || 'Error');

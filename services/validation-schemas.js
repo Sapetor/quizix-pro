@@ -192,6 +192,13 @@ const geminiGenerateSchema = z.object({
     contentFlags: contentFlagsSchema
 });
 
+const openaiGenerateSchema = z.object({
+    prompt: z.string().min(10, 'Prompt must be at least 10 characters'),
+    apiKey: z.string().optional(),
+    model: modelIdSchema.optional().default('gpt-4o-mini'),
+    contentFlags: contentFlagsSchema
+});
+
 // URL extraction schema
 const extractUrlSchema = z.object({
     url: z.string()
@@ -203,7 +210,7 @@ const extractUrlSchema = z.object({
 });
 
 const aiCompleteSchema = z.object({
-    provider: z.enum(['claude', 'gemini']),
+    provider: z.enum(['claude', 'gemini', 'openai']),
     prompt: z.string().min(1, 'Prompt is required'),
     system: z.string().min(1, 'System prompt is required'),
     model: modelIdSchema.optional(),
@@ -555,6 +562,7 @@ module.exports = {
     saveQuizSchema,
     claudeGenerateSchema,
     geminiGenerateSchema,
+    openaiGenerateSchema,
     extractUrlSchema,
     aiCompleteSchema,
     joinGameSchema,

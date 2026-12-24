@@ -9,8 +9,11 @@ import { logger } from '../core/config.js';
 import { showAlert } from '../utils/translation-manager.js';
 import { unifiedErrorHandler as errorHandler } from '../utils/unified-error-handler.js';
 
-// Import extracted services
-import { excelQuestionParser } from './excel-question-parser.js';
+/** Shortest pause between two batches */
+const BATCH_DELAY_MS = 2000;
+
+/** Shortest time between two batch starts: the server allows 10 AI requests per minute */
+const BATCH_INTERVAL_MS = 7000;
 
 /**
  * AIBatchProcessor class handles batch processing of AI-generated questions
@@ -25,36 +28,75 @@ export class AIBatchProcessor {
     }
 
     /**
-     * Process batched generation for large Excel files
+     * Process all batches of a large Excel file, one after the other
      */
     async processBatchedGeneration() {
-        if (!this.generator.batchInfo) {
+        const batchInfo = this.generator.batchInfo;
+        if (!batchInfo) {
             logger.warn('processBatchedGeneration called without batch info');
             return;
         }
 
-        const { totalBatches, currentBatch, originalData, filename, batchSize } = this.generator.batchInfo;
+        const { totalBatches, totalQuestions } = batchInfo;
+        const provider = document.getElementById('ai-provider')?.value || 'ollama';
+        let added = 0;
+        let keepFile = false;
+        let batchStartedAt = 0;
 
-        // Update status to show batch progress
-        const statusDiv = document.getElementById('generation-status');
-        if (statusDiv) {
-            // Ensure status div is visible for batch processing
-            statusDiv.classList.remove('hidden');
+        try {
+            for (; batchInfo.currentBatch <= totalBatches; batchInfo.currentBatch++) {
+                if (batchInfo.currentBatch > 1) {
+                    // Add delay between batches to be respectful to APIs
+                    const delay = Math.max(BATCH_DELAY_MS, batchStartedAt + BATCH_INTERVAL_MS - Date.now());
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+                batchStartedAt = Date.now();
+                const addedInBatch = await this.processBatch(batchInfo, provider);
+                if (addedInBatch === null) return;
+                added += addedInBatch;
+            }
 
-            const statusText = statusDiv.querySelector('span');
-            if (statusText) {
-                statusText.textContent = `Processing batch ${currentBatch} of ${totalBatches}...`;
-            } else {
-                // Create status text if it doesn't exist
-                const newStatusText = document.createElement('span');
-                newStatusText.textContent = `Processing batch ${currentBatch} of ${totalBatches}...`;
-                statusDiv.appendChild(newStatusText);
+            this.playCompletionChime();
+            this.generator.closeModalMethod();
+            showAlert(`All ${totalBatches} batches completed! ${added} of ${totalQuestions} questions generated successfully.`, 'success');
+        } catch (error) {
+            logger.error(`Batch ${batchInfo.currentBatch} failed:`, error);
+            if (!this.generator.showProviderError(provider, error)) {
+                showAlert(`Batch ${batchInfo.currentBatch} failed: ${error.message}`);
+            }
+            // Nothing was generated yet: the user can enter a key or sign in and start again
+            keepFile = Boolean(error.noKey) && batchInfo.currentBatch === 1;
+        } finally {
+            // Unless the user has already put in other content, drop the spreadsheet.
+            // Its text goes too: it is only the first batch.
+            if (this.generator.batchInfo === batchInfo && !keepFile) {
+                this.generator.clearBatch();
+                const content = document.getElementById('source-content');
+                const fileInput = document.getElementById('content-file');
+                if (content) content.value = '';
+                if (fileInput) fileInput.value = '';
+                this.generator.uiHelpers.detectContentType('');
             }
         }
+    }
 
-        // Process next batch
+    /**
+     * Generate the questions of the current batch and add them to the quiz
+     * @param {Object} batchInfo - Batch info of the running file
+     * @param {string} provider - Provider key
+     * @returns {Promise<number|null>} - Number of questions added, null when the run has to stop
+     */
+    async processBatch(batchInfo, provider) {
+        const { totalBatches, currentBatch, originalData, filename, batchSize, totalQuestions } = batchInfo;
+
+        const statusText = document.getElementById('generation-status')?.querySelector('span');
+        if (statusText) {
+            statusText.textContent = `Processing batch ${currentBatch} of ${totalBatches}...`;
+        }
+
         const batchStart = (currentBatch - 1) * batchSize;
-        const batchEnd = Math.min(batchStart + batchSize, this.generator.batchInfo.totalQuestions);
+        const batchEnd = Math.min(batchStart + batchSize, totalQuestions);
+        const questionCount = batchEnd - batchStart;
         logger.debug(`Processing batch ${currentBatch}: questions ${batchStart + 1}-${batchEnd}`);
 
         const structuredText = this.generator.convertExcelToStructuredText(
@@ -67,62 +109,23 @@ export class AIBatchProcessor {
         logger.debug(`Batch ${currentBatch} structured text length:`, structuredText.length);
 
         // Get form values
-        const provider = document.getElementById('ai-provider')?.value || 'ollama';
         const difficulty = document.getElementById('difficulty-level')?.value || 'medium';
         const selectedTypes = ['multiple-choice']; // Default for Excel conversion
 
         // Build prompt and generate
-        const prompt = this.generator.buildPrompt(structuredText, batchSize, difficulty, selectedTypes);
+        this.generator.requestedQuestionCount = questionCount;
+        const prompt = this.generator.buildPrompt(structuredText, questionCount, difficulty, selectedTypes);
 
-        // Generate questions for this batch with error handling
-        const questions = await errorHandler.wrapAsyncOperation(
-            async () => await this.generateWithProvider(provider, prompt),
-            {
-                context: { operation: 'batch-generation', batch: currentBatch },
-                retryable: false,
-                fallback: () => {
-                    showAlert(`Batch ${currentBatch} failed. Please try again.`, 'error');
-                    return [];
-                }
-            }
-        );
+        const questions = await this.generateWithProvider(provider, prompt);
 
-        if (questions && questions.length > 0) {
-            // Process questions for this batch
-            await this.generator.processGeneratedQuestions(questions, false);
-
-            logger.debug(`Batch ${currentBatch} completed: ${questions.length} questions processed`);
-
-            // Check if we have more batches
-            if (currentBatch < totalBatches) {
-                // Prepare next batch
-                this.generator.batchInfo.currentBatch++;
-
-                // Add delay between batches to be respectful to APIs
-                setTimeout(() => {
-                    this.processBatchedGeneration();
-                }, 2000); // 2-second delay between batches
-            } else {
-                // All batches complete!
-                this.playCompletionChime();
-                this.generator.closeModalMethod();
-                showAlert(`All ${totalBatches} batches completed! ${this.generator.batchInfo.totalQuestions} questions generated successfully.`, 'success');
-
-                // Reset batch info
-                this.generator.batchInfo = null;
-                this.generator.isGenerating = false;
-
-                // Reset UI
-                const generateBtn = document.getElementById('generate-questions');
-                const statusDiv = document.getElementById('generation-status');
-                if (generateBtn) generateBtn.disabled = false;
-                if (statusDiv) statusDiv.classList.add('hidden');
-            }
-        } else {
+        if (!questions || questions.length === 0) {
             showAlert(`Batch ${currentBatch} generated no questions`, 'warning');
-            this.generator.batchInfo = null;
-            this.generator.isGenerating = false;
+            return null;
         }
+
+        const added = await this.generator.processGeneratedQuestions(questions, false);
+        logger.debug(`Batch ${currentBatch} completed: ${added} of ${questionCount} questions added`);
+        return added;
     }
 
     /**

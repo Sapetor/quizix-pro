@@ -24,7 +24,7 @@ const PROVIDERS = {
     openai: {
         name: 'OpenAI',
         apiKey: true,
-        endpoint: 'https://api.openai.com/v1/chat/completions',
+        endpoint: 'api/openai/generate',
         models: [AI.OPENAI_MODEL, 'gpt-4']
     },
     claude: {
@@ -51,6 +51,31 @@ const PROVIDERS = {
         ]
     }
 };
+
+const keyErrorMessages = (name) => ({
+    401: `Invalid ${name} API key. Please check your credentials.`,
+    402: `${name} billing issue. Please check your account balance.`,
+    403: `${name} API access forbidden. Please check your API key permissions.`,
+    429: `${name} rate limit exceeded. Please try again later.`
+});
+
+/**
+ * Build the Error for a failed request to one of the server's AI routes
+ * @param {Response} response - Failed response
+ * @param {string} name - Provider name for the message
+ * @param {Object} messages - Messages by status; other statuses show the server's error
+ * @returns {Promise<Error>} Error with the response's `status`, the server's `messageKey`, and `noKey`
+ *          when the server has no key for this user
+ */
+async function requestError(response, name, messages) {
+    const body = await response.json().catch(() => ({}));
+    // The server itself asks for a key or a sign-in; the provider was not reached
+    const noKey = ['error_api_key_required', 'error_auth_required'].includes(body.messageKey);
+    const message = noKey
+        ? body.error
+        : messages[response.status] || `${name} error (${response.status}): ${body.error || response.statusText}`;
+    return Object.assign(new Error(message), { status: response.status, messageKey: body.messageKey, noKey });
+}
 
 export class AIProviderService {
     constructor() {
@@ -112,33 +137,6 @@ export class AIProviderService {
     }
 
     /**
-     * Build a system prompt for AI quiz generation based on content flags.
-     * Client-side mirror of the server helper (needed for OpenAI direct calls).
-     * @param {Object|null} contentFlags - { needsLatex, needsCodeBlocks, language }
-     * @returns {string} System prompt
-     */
-    buildSystemPrompt(contentFlags) {
-        const parts = ['You are a quiz question generator.'];
-
-        parts.push('OUTPUT FORMAT: Always output valid JSON arrays starting with [ and ending with ].');
-
-        const includeAll = !contentFlags;
-        const needsLatex = includeAll || contentFlags?.needsLatex;
-        const needsCode = includeAll || contentFlags?.needsCodeBlocks;
-
-        if (needsLatex) {
-            parts.push('MATHEMATICAL EXPRESSIONS: For ALL mathematical expressions, equations, formulas, or symbols, you MUST use LaTeX syntax wrapped in $ or $$ delimiters. Examples: inline math like $E = mc^2$ or $\\frac{x+1}{2}$, display math like $$\\int_0^\\infty e^{-x} dx = 1$$. NEVER output math as plain text.');
-        }
-
-        if (needsCode) {
-            const langHint = contentFlags?.language ? ` Primary language: ${contentFlags.language}.` : '';
-            parts.push(`CODE SNIPPETS: For ALL code snippets, you MUST use markdown code blocks with language specification. Format: \`\`\`language\\ncode here\\n\`\`\`. Use inline code \`like this\` for variable names, function names, and keywords. NEVER output code as plain text.${langHint}`);
-        }
-
-        return parts.join('\n\n');
-    }
-
-    /**
      * Generate content using the specified provider
      * @param {string} provider - Provider name
      * @param {string} prompt - The prompt to send
@@ -167,110 +165,80 @@ export class AIProviderService {
      * @returns {Promise<string>} Response text
      */
     async generateWithOllama(prompt, options = {}) {
-        return await errorHandler.safeNetworkOperation(async () => {
-            const model = getItem('ollama_selected_model') || AI.OLLAMA_DEFAULT_MODEL;
-            const randomSeed = Math.floor(Math.random() * 10000);
+        const model = getItem('ollama_selected_model') || AI.OLLAMA_DEFAULT_MODEL;
+        const randomSeed = Math.floor(Math.random() * 10000);
 
-            // Enhanced prompt specifically for Ollama
-            const enhancedPrompt = buildOllamaEnhancedPrompt(prompt);
+        // Enhanced prompt specifically for Ollama
+        const enhancedPrompt = buildOllamaEnhancedPrompt(prompt);
 
-            const response = await fetch(APIHelper.getApiUrl('api/ollama/generate'), {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    model: model,
-                    prompt: enhancedPrompt,
-                    stream: false,
-                    options: {
-                        temperature: AI.DEFAULT_TEMPERATURE,
-                        seed: randomSeed,
-                        num_predict: 32768,
-                        num_ctx: 32768
-                    }
-                })
-            });
-
-            if (!response.ok) {
-                if (response.status === 404) {
-                    throw new Error('Ollama server not running. Please start Ollama and try again.');
-                } else {
-                    throw new Error(`Ollama error: ${response.status} - ${response.statusText}`);
+        const response = await fetch(APIHelper.getApiUrl('api/ollama/generate'), {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                model: model,
+                prompt: enhancedPrompt,
+                stream: false,
+                options: {
+                    temperature: AI.DEFAULT_TEMPERATURE,
+                    seed: randomSeed,
+                    num_predict: 32768,
+                    num_ctx: 32768
                 }
-            }
-
-            const data = await response.json();
-
-            if (data.done_reason === 'length') {
-                logger.warn('Ollama response truncated (hit num_predict limit). eval_count:', data.eval_count);
-            }
-            if (data.response && data.response.includes('<think>')) {
-                logger.warn('Ollama model used thinking despite /no_think — thinking tokens consumed output budget');
-            }
-
-            return data.response;
-        }, {
-            context: 'ollama-generation',
-            userMessage: 'Failed to generate questions with Ollama. Please ensure the Ollama server is configured and running.',
-            retryable: true
+            })
         });
+
+        if (!response.ok) {
+            throw await requestError(response, 'Ollama', {
+                404: 'Ollama server not running. Please start Ollama and try again.'
+            });
+        }
+
+        const data = await response.json();
+
+        if (data.done_reason === 'length') {
+            logger.warn('Ollama response truncated (hit num_predict limit). eval_count:', data.eval_count);
+        }
+        if (data.response && data.response.includes('<think>')) {
+            logger.warn('Ollama model used thinking despite /no_think — thinking tokens consumed output budget');
+        }
+
+        return data.response;
     }
 
     /**
-     * Generate with OpenAI
+     * Generate with OpenAI (via server proxy)
      * @param {string} prompt - The prompt
      * @param {Object} options - Options
      * @returns {Promise<string>} Response text
      */
     async generateWithOpenAI(prompt, options = {}) {
-        return await errorHandler.safeNetworkOperation(async () => {
-            const apiKey = await secureStorage.getSecureItem('api_key_openai');
+        const apiKey = await secureStorage.getSecureItem('api_key_openai');
 
-            const response = await fetch('https://api.openai.com/v1/chat/completions', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${apiKey}`
-                },
-                body: JSON.stringify({
-                    model: options.model || AI.OPENAI_MODEL,
-                    messages: [
-                        {
-                            role: 'system',
-                            content: this.buildSystemPrompt(options.contentFlags || null)
-                        },
-                        {
-                            role: 'user',
-                            content: prompt
-                        }
-                    ],
-                    temperature: options.temperature || AI.DEFAULT_TEMPERATURE
-                })
-            });
-
-            if (!response.ok) {
-                if (response.status === 401) {
-                    throw new Error('Invalid OpenAI API key. Please check your credentials.');
-                } else if (response.status === 429) {
-                    throw new Error('OpenAI rate limit exceeded. Please try again later.');
-                } else if (response.status === 402) {
-                    throw new Error('OpenAI billing issue. Please check your account balance and payment method.');
-                } else if (response.status === 403) {
-                    throw new Error('OpenAI API access forbidden. Please check your API key permissions.');
-                } else {
-                    const errorText = await response.text();
-                    throw new Error(`OpenAI API error (${response.status}): ${errorText}`);
-                }
-            }
-
-            const data = await response.json();
-            return data.choices[0].message.content;
-        }, {
-            context: 'openai-generation',
-            userMessage: 'Failed to generate questions with OpenAI. Please check your API key and try again.',
-            retryable: true
+        const response = await fetch(APIHelper.getApiUrl('api/openai/generate'), {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                prompt: prompt,
+                apiKey: apiKey || undefined,
+                model: options.model || AI.OPENAI_MODEL,
+                contentFlags: options.contentFlags || null
+            })
         });
+
+        if (!response.ok) {
+            throw await requestError(response, 'OpenAI', keyErrorMessages('OpenAI'));
+        }
+
+        const data = await response.json();
+        const content = data.choices?.[0]?.message?.content;
+        if (!content) {
+            throw new Error('Invalid OpenAI API response structure');
+        }
+        return content;
     }
 
     /**
@@ -296,7 +264,7 @@ export class AIProviderService {
             },
             body: JSON.stringify({
                 prompt: prompt,
-                apiKey: apiKey,
+                apiKey: apiKey || undefined, // left out: the server decides about its own key
                 numQuestions: options.numQuestions || 5,
                 model: selectedModel,
                 contentFlags: options.contentFlags || null
@@ -306,29 +274,7 @@ export class AIProviderService {
         logger.debug('Claude API response status:', response.status);
 
         if (!response.ok) {
-            let errorMessage = `Claude API error (${response.status})`;
-
-            if (response.status === 401) {
-                errorMessage = 'Invalid Claude API key. Please check your credentials.';
-            } else if (response.status === 429) {
-                errorMessage = 'Claude rate limit exceeded. Please try again later.';
-            } else if (response.status === 402) {
-                errorMessage = 'Claude billing issue. Please check your account balance.';
-            } else if (response.status === 403) {
-                errorMessage = 'Claude API access forbidden. Please check your API key permissions.';
-            } else {
-                const errorText = await errorHandler.safeExecute(
-                    async () => await response.text(),
-                    { operation: 'parse-claude-error-text' },
-                    () => ''
-                );
-                errorMessage = errorText
-                    ? `Claude API error (${response.status}): ${errorText}`
-                    : `Claude API error (${response.status})`;
-            }
-
-            logger.debug('Claude API error message:', errorMessage);
-            throw new Error(errorMessage);
+            throw await requestError(response, 'Claude', keyErrorMessages('Claude'));
         }
 
         const data = await response.json();
@@ -360,89 +306,66 @@ export class AIProviderService {
      * @returns {Promise<string>} Response text
      */
     async generateWithGemini(prompt, options = {}) {
-        return await errorHandler.safeNetworkOperation(async () => {
-            const apiKey = await secureStorage.getSecureItem('api_key_gemini');
-            const selectedModel = options.model || AI.GEMINI_MODEL || 'gemini-2.5-flash';
+        const apiKey = await secureStorage.getSecureItem('api_key_gemini');
+        const selectedModel = options.model || AI.GEMINI_MODEL || 'gemini-2.5-flash';
 
-            logger.debug('Gemini API call starting');
+        logger.debug('Gemini API call starting');
 
-            const response = await fetch(APIHelper.getApiUrl('api/gemini/generate'), {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    prompt: prompt,
-                    apiKey: apiKey,
-                    numQuestions: options.numQuestions || 5,
-                    model: selectedModel,
-                    contentFlags: options.contentFlags || null
-                })
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json();
-                const errorMessage = errorData.error || `HTTP ${response.status}`;
-                logger.error('Gemini API error:', response.status, errorMessage);
-
-                if (response.status === 401) {
-                    throw new Error('Invalid Gemini API key. Please check your credentials.');
-                } else if (response.status === 429) {
-                    throw new Error('Gemini rate limit exceeded. Please try again later.');
-                } else if (response.status === 403) {
-                    throw new Error('Gemini API access forbidden. Please check your API key permissions.');
-                } else if (response.status === 402) {
-                    throw new Error('Gemini quota exceeded. Please check your account billing and quotas.');
-                } else if (response.status === 400) {
-                    throw new Error(`Invalid request: ${errorMessage}`);
-                } else {
-                    throw new Error(errorMessage);
-                }
-            }
-
-            const data = await response.json();
-            logger.debug('Gemini API response received');
-
-            // Parse Gemini response format
-            if (!data.candidates || !data.candidates[0] || !data.candidates[0].content) {
-                throw new Error('Invalid Gemini API response structure');
-            }
-
-            // For thinking models (Gemini 2.5+, 3.x), the response may contain
-            // multiple parts: thought parts (with thought:true) and the actual output.
-            // We need the last non-thought part, not parts[0] which is the thinking.
-            const parts = data.candidates[0].content.parts;
-            let content = null;
-            for (let i = parts.length - 1; i >= 0; i--) {
-                if (!parts[i].thought && parts[i].text) {
-                    content = parts[i].text;
-                    break;
-                }
-            }
-            // Fallback to parts[0] if no non-thought part found
-            if (!content) {
-                content = parts[0]?.text;
-            }
-
-            if (!content) {
-                throw new Error('No content received from Gemini API');
-            }
-
-            // Check for truncation via finishReason relayed by server.
-            // Don't throw — safeNetworkOperation swallows errors. Instead, return
-            // the truncated content and let parseAIResponse salvage complete objects.
-            const finishReason = data._finishReason || data.candidates[0].finishReason;
-            if (finishReason === 'MAX_TOKENS') {
-                logger.warn('Gemini response truncated (MAX_TOKENS) — parser will salvage complete questions');
-            }
-
-            return content;
-
-        }, {
-            context: 'gemini-generation',
-            userMessage: 'Failed to generate questions with Gemini. Please check your API key and try again.',
-            retryable: true
+        const response = await fetch(APIHelper.getApiUrl('api/gemini/generate'), {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                prompt: prompt,
+                apiKey: apiKey || undefined,
+                numQuestions: options.numQuestions || 5,
+                model: selectedModel,
+                contentFlags: options.contentFlags || null
+            })
         });
+
+        if (!response.ok) {
+            throw await requestError(response, 'Gemini', keyErrorMessages('Gemini'));
+        }
+
+        const data = await response.json();
+        logger.debug('Gemini API response received');
+
+        // Parse Gemini response format
+        if (!data.candidates || !data.candidates[0] || !data.candidates[0].content) {
+            throw new Error('Invalid Gemini API response structure');
+        }
+
+        // For thinking models (Gemini 2.5+, 3.x), the response may contain
+        // multiple parts: thought parts (with thought:true) and the actual output.
+        // We need the last non-thought part, not parts[0] which is the thinking.
+        const parts = data.candidates[0].content.parts || []; // none when thinking used up the output limit
+        let content = null;
+        for (let i = parts.length - 1; i >= 0; i--) {
+            if (!parts[i].thought && parts[i].text) {
+                content = parts[i].text;
+                break;
+            }
+        }
+        // Fallback to parts[0] if no non-thought part found
+        if (!content) {
+            content = parts[0]?.text;
+        }
+
+        if (!content) {
+            throw new Error('No content received from Gemini API');
+        }
+
+        // Check for truncation via finishReason relayed by server.
+        // Don't throw: return the truncated content and let parseAIResponse
+        // salvage the complete objects.
+        const finishReason = data._finishReason || data.candidates[0].finishReason;
+        if (finishReason === 'MAX_TOKENS') {
+            logger.warn('Gemini response truncated (MAX_TOKENS) — parser will salvage complete questions');
+        }
+
+        return content;
     }
 
     /**
