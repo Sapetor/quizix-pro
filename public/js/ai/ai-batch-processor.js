@@ -35,6 +35,7 @@ export class AIBatchProcessor {
         }
 
         const { totalBatches, totalQuestions } = batchInfo;
+        let added = 0;
 
         try {
             for (; batchInfo.currentBatch <= totalBatches; batchInfo.currentBatch++) {
@@ -42,12 +43,14 @@ export class AIBatchProcessor {
                     // Add delay between batches to be respectful to APIs
                     await new Promise(resolve => setTimeout(resolve, BATCH_DELAY_MS));
                 }
-                if (!await this.processBatch(batchInfo)) return;
+                const addedInBatch = await this.processBatch(batchInfo);
+                if (addedInBatch === null) return;
+                added += addedInBatch;
             }
 
             this.playCompletionChime();
             this.generator.closeModalMethod();
-            showAlert(`All ${totalBatches} batches completed! ${totalQuestions} questions generated successfully.`, 'success');
+            showAlert(`All ${totalBatches} batches completed! ${added} of ${totalQuestions} questions generated successfully.`, 'success');
         } finally {
             // Unless the user has already put in other content, drop the spreadsheet.
             // Its text goes too: it is only the first batch.
@@ -65,7 +68,7 @@ export class AIBatchProcessor {
     /**
      * Generate the questions of the current batch and add them to the quiz
      * @param {Object} batchInfo - Batch info of the running file
-     * @returns {Promise<boolean>} - False when the run has to stop
+     * @returns {Promise<number|null>} - Number of questions added, null when the run has to stop
      */
     async processBatch(batchInfo) {
         const { totalBatches, currentBatch, originalData, filename, batchSize, totalQuestions } = batchInfo;
@@ -77,6 +80,7 @@ export class AIBatchProcessor {
 
         const batchStart = (currentBatch - 1) * batchSize;
         const batchEnd = Math.min(batchStart + batchSize, totalQuestions);
+        const questionCount = batchEnd - batchStart;
         logger.debug(`Processing batch ${currentBatch}: questions ${batchStart + 1}-${batchEnd}`);
 
         const structuredText = this.generator.convertExcelToStructuredText(
@@ -94,7 +98,8 @@ export class AIBatchProcessor {
         const selectedTypes = ['multiple-choice']; // Default for Excel conversion
 
         // Build prompt and generate
-        const prompt = this.generator.buildPrompt(structuredText, batchSize, difficulty, selectedTypes);
+        this.generator.requestedQuestionCount = questionCount;
+        const prompt = this.generator.buildPrompt(structuredText, questionCount, difficulty, selectedTypes);
 
         // Generate questions for this batch with error handling
         const questions = await errorHandler.wrapAsyncOperation(
@@ -111,12 +116,12 @@ export class AIBatchProcessor {
 
         if (!questions || questions.length === 0) {
             showAlert(`Batch ${currentBatch} generated no questions`, 'warning');
-            return false;
+            return null;
         }
 
-        await this.generator.processGeneratedQuestions(questions, false);
-        logger.debug(`Batch ${currentBatch} completed: ${questions.length} questions processed`);
-        return true;
+        const added = await this.generator.processGeneratedQuestions(questions, false);
+        logger.debug(`Batch ${currentBatch} completed: ${added} of ${questionCount} questions added`);
+        return added;
     }
 
     /**

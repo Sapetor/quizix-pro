@@ -44,6 +44,9 @@ import { AIQuestionPreview } from './ai-question-preview.js';
 import { AIBatchProcessor } from './ai-batch-processor.js';
 import { AIUIHelpers } from './ai-ui-helpers.js';
 
+// numQuestions limit of the server proxy (services/validation-schemas.js)
+const MAX_QUESTIONS_PER_REQUEST = 50;
+
 export class AIQuestionGenerator {
     constructor() {
         this.isGenerating = false;
@@ -340,6 +343,13 @@ export class AIQuestionGenerator {
                 return;
             }
 
+            // Spreadsheet batches send their own, smaller count; Ollama has no limit
+            if (questionCount > MAX_QUESTIONS_PER_REQUEST && !this.batchInfo && aiProviderService.requiresApiKey(provider)) {
+                this.showSimpleErrorPopup('Too Many Questions', `At most ${MAX_QUESTIONS_PER_REQUEST} questions can be generated at once.\n\nPlease enter a smaller number of questions and generate the rest in a second run.`);
+                this.isGenerating = false;
+                return;
+            }
+
         } catch (error) {
             logger.error('Validation error:', error);
             this.showSimpleErrorPopup('Validation Error', `Form validation failed: ${error.message}\n\nPlease check your inputs and try again.`);
@@ -629,6 +639,10 @@ export class AIQuestionGenerator {
         return excelQuestionParser.formatDataWithDetection(jsonData, filename, batchStart, batchSize);
     }
 
+    /**
+     * Validate generated questions and add them to the quiz
+     * @returns {Promise<number>} Number of questions added
+     */
     async processGeneratedQuestions(questions, showAlerts = true) {
         logger.debug('ProcessGeneratedQuestions - Starting with questions:', questions.length);
 
@@ -695,6 +709,7 @@ export class AIQuestionGenerator {
                 valid: validCount,
                 invalid: invalidCount
             });
+            return validCount;
 
         } else {
             logger.warn('ProcessGeneratedQuestions - Window.game.quizManager not available, using fallback');
@@ -702,6 +717,7 @@ export class AIQuestionGenerator {
                 detail: { questions }
             });
             document.dispatchEvent(event);
+            return questions.length;
         }
     }
 

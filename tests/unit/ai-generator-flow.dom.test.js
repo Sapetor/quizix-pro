@@ -6,6 +6,8 @@
  * and toasts are replaced.
  */
 
+const { claudeGenerateSchema } = require('../../services/validation-schemas.js');
+
 const mockKeys = {};
 jest.mock('../../public/js/services/secure-storage-service.js', () => {
     class SecureStorage {
@@ -38,7 +40,7 @@ const sheet = (name, count) => [HEADER, ...Array.from({ length: count }, (_, i) 
 function xlsxFile(name, rows) {
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), 'S1');
-    return new File([XLSX.write(book, { type: 'array', bookType: 'xlsx' })], name);
+    return new window.File([XLSX.write(book, { type: 'array', bookType: 'xlsx' })], name);
 }
 
 const byId = (id) => document.getElementById(id);
@@ -153,7 +155,7 @@ describe('spreadsheet batches', () => {
 
     test('another file type and a web page replace the uploaded spreadsheet', async () => {
         await uploadSheet('first.xlsx', sheet('First', 12));
-        generator.uiHelpers.handleFileUpload(new File(['plain text file'], 'notes.txt'));
+        generator.uiHelpers.handleFileUpload(new window.File(['plain text file'], 'notes.txt'));
         await until(() => byId('source-content').value === 'plain text file');
         expect(generator.batchInfo).toBeNull();
 
@@ -217,5 +219,51 @@ describe('spreadsheet batches', () => {
 
         expect(quizManager.added).toEqual(names('First', 12));
         expect(byId('source-content').value).toBe('next text');
+    });
+});
+
+describe('question count sent to the server', () => {
+    // The real request schema decides, as on the server
+    const checked = (_url, body) => (claudeGenerateSchema.safeParse(body).success
+        ? claudeReply(body)
+        : reply(400, { error: 'Validation failed', messageKey: 'error_validation_failed' }));
+
+    test('a spreadsheet with more than 50 rows sends the size of each batch', async () => {
+        await uploadSheet('big.xlsx', sheet('Big', 57));
+        respond = checked;
+        await generate();
+
+        expect(requests.map(r => r.body.numQuestions)).toEqual([10, 10, 10, 10, 10, 7]);
+        expect(quizManager.added).toEqual(names('Big', 57));
+    });
+
+    test('the final message counts the questions that were added', async () => {
+        await uploadSheet('big.xlsx', sheet('Big', 12));
+        respond = (_url, body) => reply(200, { content: [{ text: JSON.stringify(questionsFor(body).slice(1)) }] });
+        await generate();
+
+        expect(quizManager.added).toHaveLength(10);
+        expect(toastNotifications.success.mock.calls.flat().join()).toContain('10 of 12');
+    });
+
+    test('the last row of a spreadsheet without headers is generated', async () => {
+        await uploadSheet('plain.xlsx', sheet('Plain', 21).slice(1).map(row => row.slice(0, 5)));
+        await generate();
+
+        expect(quizManager.added).toEqual(names('Plain', 21));
+    });
+
+    test('a typed count over 50 is refused with a clear message', async () => {
+        type('A text about volcanoes');
+        byId('question-count').value = '51';
+        respond = checked;
+        await generate();
+
+        expect(requests).toHaveLength(0);
+        expect(byId('simple-error-modal').textContent).toContain('50');
+
+        byId('question-count').value = '50';
+        await generate();
+        expect(requests[0].body.numQuestions).toBe(50);
     });
 });

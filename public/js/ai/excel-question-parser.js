@@ -243,11 +243,10 @@ export class ExcelQuestionParser {
             throw new Error('Excel file must contain at least a header row and one data row');
         }
 
-        const totalRows = jsonData.length - 1;
-        const optimalBatchSize = BATCH_SIZES[provider] || 5;
-
         // Detect on the whole sheet: later batches do not contain the header row
         const format = this.detectFormat(jsonData);
+        const totalRows = jsonData.length - (format.hasHeaders ? 1 : 0);
+        const optimalBatchSize = BATCH_SIZES[provider] || 5;
 
         if (batchSize === null) {
             this.resetBatch();
