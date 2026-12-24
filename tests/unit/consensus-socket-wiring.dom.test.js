@@ -11,6 +11,8 @@ import { GameManager } from '../../public/js/game/game-manager.js';
 import { ConsensusManager } from '../../public/js/game/modules/consensus-manager.js';
 import { DiscussionManager } from '../../public/js/game/modules/discussion-manager.js';
 
+const { validateSocketEvent } = require('../../services/validation-schemas');
+
 test('consensus actions reach the socket set after construction', () => {
     document.body.innerHTML = '<button id="lock-consensus-btn"></button>';
     const stateManager = { getGameState: () => ({ isHost: false }) };
@@ -28,4 +30,9 @@ test('consensus actions reach the socket set after construction', () => {
 
     expect(emit.mock.calls.map(([event]) => event))
         .toEqual(['propose-answer', 'lock-consensus', 'send-quick-response', 'send-chat-message']);
+    // The server accepts each payload as it arrives (socket.io sends JSON)
+    emit.mock.calls.filter(([, data]) => data).forEach(([event, data]) => {
+        const { valid, errors } = validateSocketEvent(event, JSON.parse(JSON.stringify(data)));
+        expect({ event, valid, errors }).toEqual({ event, valid: true, errors: undefined });
+    });
 });
