@@ -38,7 +38,8 @@ const DEFAULT_DIFFICULTY_MULTIPLIER = 2;
  * @returns {{timeBonusEnabled: boolean, timeBonusThreshold: number, difficultyMultipliers: {easy: number, medium: number, hard: number}}}
  */
 export function readScoringConfigFromDOM(dom, { prefix = '', thresholdToMs = true } = {}) {
-    const thresholdRaw = parseInt(dom.get(`${prefix}time-bonus-threshold`)?.value) || DEFAULT_TIME_BONUS_THRESHOLD;
+    // The server schemas reject a negative threshold
+    const thresholdRaw = Math.max(0, parseInt(dom.get(`${prefix}time-bonus-threshold`)?.value) || DEFAULT_TIME_BONUS_THRESHOLD);
     return {
         timeBonusEnabled: dom.get(`${prefix}time-bonus-enabled`)?.checked ?? DEFAULT_TIME_BONUS_ENABLED,
         timeBonusThreshold: thresholdToMs ? thresholdRaw * 1000 : thresholdRaw,

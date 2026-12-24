@@ -6,7 +6,7 @@
  * This file now only contains utilities for question HTML generation and answer randomization
  */
 
-import { logger } from '../core/config.js';
+import { logger, LIMITS } from '../core/config.js';
 
 // Numbers the radio group of each question element. Never reused: a group name
 // shared by two questions makes the browser uncheck one of the two answers.
@@ -411,6 +411,29 @@ export class QuestionUtils {
 const questionUtils = new QuestionUtils();
 
 /**
+ * Integer value of a number input, kept in the range the server schema accepts
+ * (services/validation-schemas.js). An input's min/max do not limit typed text.
+ * @param {string} value - input value
+ * @param {number} min
+ * @param {number} max
+ * @param {*} fallback - returned when the value is empty or not a number
+ */
+export function clampInt(value, min, max, fallback) {
+    const number = parseInt(value, 10);
+    return isNaN(number) ? fallback : Math.min(Math.max(number, min), max);
+}
+
+/** Question time in seconds, 5-300. */
+export function clampTimeLimit(value, fallback) {
+    return clampInt(value, LIMITS.MIN_TIME_LIMIT, LIMITS.MAX_TIME_LIMIT, fallback);
+}
+
+/** Consensus discussion time in seconds, 10-300. */
+export function clampDiscussionTime(value, fallback) {
+    return clampInt(value, LIMITS.MIN_DISCUSSION_TIME, LIMITS.MAX_DISCUSSION_TIME, fallback);
+}
+
+/**
  * Effective time limit (seconds) for a `.question-item`, honoring the
  * global-time setting. Single source of truth shared by the save path
  * (quiz-manager.extractQuestionData) and the sidebar/preview displays.
@@ -419,11 +442,10 @@ const questionUtils = new QuestionUtils();
  */
 export function resolveTimeLimit(questionItem) {
     if (document.getElementById('use-global-time')?.checked) {
-        const globalVal = parseInt(document.getElementById('global-time-limit')?.value, 10);
-        if (!isNaN(globalVal)) return globalVal;
+        const globalVal = clampTimeLimit(document.getElementById('global-time-limit')?.value, null);
+        if (globalVal !== null) return globalVal;
     }
-    const val = parseInt(questionItem?.querySelector('.question-time-limit')?.value, 10);
-    return isNaN(val) ? 30 : val;
+    return clampTimeLimit(questionItem?.querySelector('.question-time-limit')?.value, 30);
 }
 
 /**

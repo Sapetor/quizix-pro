@@ -13,7 +13,7 @@ import { SettingsManager } from '../settings/settings-manager.js';
 import { SoundManager } from '../audio/sound-manager.js';
 import { MathRenderer } from '../utils/math-renderer.js';
 // AI Generator will be lazy loaded when needed
-import { addQuestion, applyGlobalTime, randomizeAnswers, shuffleArray } from '../utils/question-utils.js';
+import { addQuestion, applyGlobalTime, clampDiscussionTime, clampTimeLimit, randomizeAnswers, shuffleArray } from '../utils/question-utils.js';
 import { translationManager, showErrorAlert } from '../utils/translation-manager.js';
 import { toastNotifications } from '../utils/toast-notifications.js';
 import { connectionStatus } from '../utils/connection-status.js';
@@ -1333,12 +1333,12 @@ export class QuizGame {
             randomizeAnswers: dom.get('qs-randomize-answers')?.checked ?? false,
             manualAdvancement: dom.get('qs-manual-advancement')?.checked ?? true,
             sameTimeForAll: dom.get('qs-use-global-time')?.checked ?? false,
-            questionTime: parseInt(dom.get('qs-global-time')?.value) || 20,
+            questionTime: clampTimeLimit(dom.get('qs-global-time')?.value, 20),
             powerUpsEnabled: dom.get('qs-enable-power-ups')?.checked ?? false,
             showLeaderboardBetweenQuestions: dom.get('qs-show-leaderboard-between')?.checked ?? true,
             consensusMode: dom.get('qs-consensus-mode')?.checked ?? false,
             consensusThreshold: dom.get('qs-consensus-threshold')?.value ?? '66',
-            discussionTime: parseInt(dom.get('qs-discussion-time')?.value) || 30,
+            discussionTime: clampDiscussionTime(dom.get('qs-discussion-time')?.value, 30),
             allowChat: dom.get('qs-allow-chat')?.checked ?? false,
             scoringConfig: readScoringConfigFromDOM(dom, { prefix: 'qs-' })
         };

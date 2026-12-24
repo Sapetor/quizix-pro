@@ -17,6 +17,7 @@ import { setItem, getJSON, setJSON } from './storage-utils.js';
 import { updateEditorQuestionCount } from './editor-question-count.js';
 import { openModal } from './modal-utils.js';
 import { dom, show, hide } from './dom.js';
+import { clampInt, clampTimeLimit, clampDiscussionTime } from './question-utils.js';
 
 // ============================================================================
 // Preview and Modal Functions
@@ -563,7 +564,7 @@ function syncSettingsFromModal() {
     syncCheckbox('modal-randomize-questions', 'randomize-questions');
     syncCheckbox('modal-randomize-answers', 'randomize-answers');
     syncCheckbox('modal-use-global-time', 'use-global-time');
-    syncInput('modal-global-time-limit', 'global-time-limit');
+    syncInput('modal-global-time-limit', 'global-time-limit', v => clampTimeLimit(v, ''));
 
     // Trigger global time toggle on inline settings
     const useGlobalTime = dom.get('use-global-time');
@@ -578,12 +579,12 @@ function syncSettingsFromModal() {
     syncCheckbox('modal-show-leaderboard-between', 'show-leaderboard-between');
     syncCheckbox('modal-consensus-mode', 'consensus-mode');
     syncInput('modal-consensus-threshold', 'consensus-threshold');
-    syncInput('modal-discussion-time', 'discussion-time');
+    syncInput('modal-discussion-time', 'discussion-time', v => clampDiscussionTime(v, ''));
     syncCheckbox('modal-allow-chat', 'allow-chat');
 
     // Scoring options
     syncCheckbox('modal-time-bonus-enabled', 'time-bonus-enabled');
-    syncInput('modal-time-bonus-threshold', 'time-bonus-threshold');
+    syncInput('modal-time-bonus-threshold', 'time-bonus-threshold', v => clampInt(v, 0, Infinity, ''));
     syncCheckbox('modal-show-score-breakdown', 'show-score-breakdown');
     syncInput('modal-easy-multiplier', 'easy-multiplier');
     syncInput('modal-medium-multiplier', 'medium-multiplier');
@@ -598,11 +599,11 @@ function syncCheckbox(fromId, toId) {
     }
 }
 
-function syncInput(fromId, toId) {
+function syncInput(fromId, toId, clamp = v => v) {
     const from = dom.get(fromId);
     const to = dom.get(toId);
     if (from && to) {
-        to.value = from.value;
+        to.value = clamp(from.value);
     }
 }
 
