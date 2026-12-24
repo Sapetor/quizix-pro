@@ -393,10 +393,11 @@ STEP BY STEP INSTRUCTIONS:
 5. Do NOT create questions not in the Excel
 
 JSON TEMPLATE - Use exactly this format:
-{"question": "EXACT_TEXT_FROM_EXCEL_COLUMN_A", "type": "multiple-choice", "options": ["EXACT_TEXT_FROM_COLUMN_B", "EXACT_TEXT_FROM_COLUMN_C", "EXACT_TEXT_FROM_COLUMN_D", "EXACT_TEXT_FROM_COLUMN_E"], "correctAnswer": 0, "timeLimit": 30}
+{"question": "EXACT_QUESTION_TEXT", "type": "multiple-choice", "options": ["EXACT_TEXT_OF_OPTION_1", "EXACT_TEXT_OF_OPTION_2", "EXACT_TEXT_OF_OPTION_3", "EXACT_TEXT_OF_OPTION_4"], "correctAnswer": CORRECT_ANSWER_INDEX, "timeLimit": 30}
 
 CRITICAL RULES:
 - Use ONLY questions that appear in the Excel data above
+- Include EVERY option listed for a question, in the same order
 - COPY TEXT EXACTLY AS WRITTEN - do NOT change, rephrase, translate, or modify ANY words
 - DO NOT fix grammar, spelling, or punctuation - use the exact text from Excel
 - DO NOT add punctuation marks if they're not in the original text
@@ -405,7 +406,8 @@ CRITICAL RULES:
   * Look for "CORRECT_ANSWER_INDEX: [number]" in the data
   * Use that exact number as the correctAnswer field
   * Do NOT try to figure out the correct answer yourself
-  * The correctAnswer field must be 0, 1, 2, or 3 (not A, B, C, D)
+  * The correctAnswer field must be a number starting at 0 (not A, B, C, D)
+  * If a question has no CORRECT_ANSWER_INDEX, leave out its correctAnswer field
 - Return valid JSON array format: [{"question": ...}, {"question": ...}]
 - NO explanations, NO extra text, ONLY the JSON array
 - PRESERVE EXACT TEXT: Copy every word, space, and character exactly as it appears in the Excel

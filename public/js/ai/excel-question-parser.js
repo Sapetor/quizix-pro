@@ -23,10 +23,16 @@ const BATCH_SIZES = {
     'gemini': 10
 };
 
+/** Text of a cell. 0 and FALSE are values; only empty cells give ''. */
+const cellText = (cell) => (cell === null || cell === undefined ? '' : String(cell).trim());
+
+const isBlankRow = (row) => !row || row.every(cell => cellText(cell) === '');
+
 export class ExcelQuestionParser {
     constructor() {
         this.batchInfo = null;
         this.detectedQuestionCount = 0;
+        this.unmatchedQuestions = []; // numbers of the questions without a readable correct answer
     }
 
     /**
@@ -108,29 +114,47 @@ export class ExcelQuestionParser {
         let questionCol = 0;
         let answerCols = [];
         let correctAnswerCol = -1;
+        // True when the Correct column holds an option of its own (Question,
+        // Correct, Wrong 1-3), false when it points at one of answerCols.
+        let correctIsOption = false;
 
         if (hasHeaders) {
+            const answerHeaders = [];
             headerRow.forEach((header, index) => {
                 if (!header) return;
                 const headerLower = header.toString().toLowerCase();
 
                 if (headerLower.includes('question') || headerLower.includes('pregunta')) {
                     questionCol = index;
-                } else if (headerLower.includes('answer') || headerLower.includes('respuesta') ||
-                           headerLower.includes('option') || headerLower.includes('opción')) {
-                    answerCols.push(index);
-                } else if (headerLower.includes('correct') || headerLower.includes('correcto')) {
+                } else if (headerLower.includes('correct') && !headerLower.includes('incorrect')) {
                     correctAnswerCol = index;
+                } else if (headerLower.includes('answer') || headerLower.includes('respuesta')) {
+                    answerCols.push(index);
+                    answerHeaders.push(index);
+                } else if (headerLower.includes('option') || headerLower.includes('opción') ||
+                           headerLower.includes('incorrect') || /^[a-f]$/.test(headerLower.trim())) {
+                    answerCols.push(index);
                 }
             });
 
+            // "Option A | Option B | ... | Answer": the last column names the correct option
+            const lastAnswerCol = answerCols[answerCols.length - 1];
+            if (correctAnswerCol === -1 && answerCols.length > 2 &&
+                answerHeaders.length === 1 && answerHeaders[0] === lastAnswerCol) {
+                correctAnswerCol = answerCols.pop();
+            }
+
             if (answerCols.length === 0) {
                 for (let i = questionCol + 1; i < headerRow.length && i < questionCol + 5; i++) {
-                    if (headerRow[i] && headerRow[i].toString().trim()) {
+                    if (i !== correctAnswerCol && headerRow[i] && headerRow[i].toString().trim()) {
                         answerCols.push(i);
                     }
                 }
             }
+
+            const complete = answerCols.length >= 4 &&
+                !answerCols.some(col => /incorrect|wrong/i.test(headerRow[col]));
+            correctIsOption = correctAnswerCol !== -1 && correctAnswerCol < answerCols[0] && !complete;
         } else {
             // No headers - infer from data
             if (dataRow) {
@@ -158,9 +182,50 @@ export class ExcelQuestionParser {
             answerCols = [1, 2, 3, 4].filter(col => col < (headerRow?.length || 5));
         }
 
-        logger.debug('Excel format detected:', { hasHeaders, questionCol, answerCols, correctAnswerCol });
+        logger.debug('Excel format detected:', { hasHeaders, questionCol, answerCols, correctAnswerCol, correctIsOption });
 
-        return { hasHeaders, questionCol, answerCols, correctAnswerCol };
+        return { hasHeaders, questionCol, answerCols, correctAnswerCol, correctIsOption };
+    }
+
+    /**
+     * Read the options of a row and find the correct one.
+     * @param {Array} row - Row cells
+     * @param {Object} format - Result of detectFormat()
+     * @returns {{ options: string[], correctIndex: number, correctText: string }}
+     *          correctIndex is -1 when the correct answer matches no option
+     */
+    readAnswers(row, format) {
+        const { answerCols, correctAnswerCol, correctIsOption } = format;
+        let optionCols = answerCols;
+        let correctCol;
+
+        if (correctAnswerCol === -1) {
+            // No Correct column: A=Question, B=Correct, C/D/E=Wrong
+            optionCols = [1, 2, 3, 4];
+            correctCol = 1;
+        } else if (correctIsOption) {
+            optionCols = [correctAnswerCol, ...answerCols];
+            correctCol = correctAnswerCol;
+        }
+
+        const correctText = cellText(row[correctCol ?? correctAnswerCol]);
+        if (correctCol === undefined && correctText) {
+            // The cell can hold the option text, a letter or a 1-based number.
+            // Option texts can be letters or numbers too, so the text goes first.
+            correctCol = optionCols.find(col => cellText(row[col]) === correctText);
+            if (correctCol === undefined && /^[A-F]$/i.test(correctText)) {
+                correctCol = optionCols[correctText.toUpperCase().charCodeAt(0) - 65];
+            } else if (correctCol === undefined && /^\d$/.test(correctText)) {
+                correctCol = optionCols[Number(correctText) - 1];
+            }
+        }
+
+        const filledCols = optionCols.filter(col => cellText(row[col]) !== '');
+        return {
+            options: filledCols.map(col => cellText(row[col])),
+            correctIndex: filledCols.indexOf(correctCol),
+            correctText
+        };
     }
 
     /**
@@ -173,12 +238,20 @@ export class ExcelQuestionParser {
      * @returns {string} Structured text for AI
      */
     convertToStructuredText(jsonData, filename, provider = 'ollama', batchStart = 0, batchSize = null) {
+        jsonData = jsonData?.filter(row => !isBlankRow(row));
         if (!jsonData || jsonData.length < 2) {
             throw new Error('Excel file must contain at least a header row and one data row');
         }
 
         const totalRows = jsonData.length - 1;
         const optimalBatchSize = BATCH_SIZES[provider] || 5;
+
+        // Detect on the whole sheet: later batches do not contain the header row
+        const format = this.detectFormat(jsonData);
+
+        if (batchSize === null) {
+            this.unmatchedQuestions = this.findUnmatchedQuestions(jsonData, format);
+        }
 
         // Setup batch info if needed
         if (totalRows > optimalBatchSize && batchSize === null && !this.batchInfo) {
@@ -206,21 +279,16 @@ export class ExcelQuestionParser {
         // Create batch-specific data
         let batchData = jsonData;
         if (batchSize !== null) {
-            const hasHeaders = jsonData[0] && jsonData[0].some(cell =>
-                cell && typeof cell === 'string' &&
-                (cell.toLowerCase().includes('question') || cell.toLowerCase().includes('pregunta'))
-            );
-
-            const headerRows = hasHeaders ? 1 : 0;
+            const headerRows = format.hasHeaders ? 1 : 0;
             const startRow = headerRows + batchStart;
             const endRow = Math.min(startRow + batchSize, jsonData.length);
 
-            batchData = hasHeaders
+            batchData = format.hasHeaders
                 ? [jsonData[0], ...jsonData.slice(startRow, endRow)]
                 : jsonData.slice(startRow, endRow);
         }
 
-        const structuredText = this.formatDataWithDetection(batchData, filename, batchStart, batchSize);
+        const structuredText = this.formatDataWithDetection(batchData, filename, batchStart, batchSize, format);
 
         if (batchStart === 0) {
             this.detectedQuestionCount = totalRows;
@@ -230,16 +298,30 @@ export class ExcelQuestionParser {
     }
 
     /**
+     * Find the questions whose correct answer matches none of their options
+     * @param {Array} jsonData - Parsed data without blank rows
+     * @param {Object} format - Result of detectFormat()
+     * @returns {number[]} 1-based question numbers
+     */
+    findUnmatchedQuestions(jsonData, format) {
+        const numbers = [];
+        jsonData.slice(format.hasHeaders ? 1 : 0).forEach((row, i) => {
+            const { options, correctIndex, correctText } = this.readAnswers(row, format);
+            if (correctIndex === -1 && (options.length > 0 || correctText)) numbers.push(i + 1);
+        });
+        return numbers;
+    }
+
+    /**
      * Format Excel data with detected format
      * @param {Array} jsonData - Parsed data
      * @param {string} filename - Filename
      * @param {number} batchStart - Batch start index
      * @param {number} batchSize - Batch size
+     * @param {Object} format - Result of detectFormat()
      * @returns {string} Formatted text
      */
-    formatDataWithDetection(jsonData, filename, batchStart = 0, batchSize = null) {
-        const format = this.detectFormat(jsonData);
-
+    formatDataWithDetection(jsonData, filename, batchStart = 0, batchSize = null, format = this.detectFormat(jsonData)) {
         let text = `# Quiz Questions from Excel File: ${filename}\n\n`;
         text += 'IMPORTANT: These are existing questions from an Excel file. Convert them exactly as written.\n\n';
 
@@ -252,7 +334,11 @@ export class ExcelQuestionParser {
             const headerRow = jsonData[0];
             text += 'Detected Format:\n';
             text += `- Question Column: ${headerRow[format.questionCol] || 'Column ' + String.fromCharCode(65 + format.questionCol)}\n`;
-            text += `- Answer Columns: ${format.answerCols.map(col => headerRow[col] || 'Column ' + String.fromCharCode(65 + col)).join(', ')}\n\n`;
+            text += `- Answer Columns: ${format.answerCols.map(col => headerRow[col] || 'Column ' + String.fromCharCode(65 + col)).join(', ')}\n`;
+            if (format.correctAnswerCol !== -1) {
+                text += `- Correct Answer Column: ${headerRow[format.correctAnswerCol]}\n`;
+            }
+            text += '\n';
         }
 
         text += 'EXCEL QUESTIONS TO CONVERT:\n\n';
@@ -263,36 +349,26 @@ export class ExcelQuestionParser {
         for (let i = startRow; i < jsonData.length; i++) {
             const row = jsonData[i];
 
-            if (!row || row.length === 0 || row.every(cell => !cell || cell.toString().trim() === '')) {
+            if (isBlankRow(row)) {
                 continue;
             }
 
             text += `Question ${questionNumber}:\n`;
 
-            if (row[format.questionCol]) {
-                text += `  Question: ${row[format.questionCol].toString().trim()}\n`;
+            const questionText = cellText(row[format.questionCol]);
+            if (questionText) {
+                text += `  Question: ${questionText}\n`;
             }
 
-            // Handle format: A=Question, B=Correct, C/D/E=Wrong
-            const allAnswers = [];
-            const correctAnswerText = row[1] ? row[1].toString().trim() : '';
-            const wrongAnswers = [];
+            const { options, correctIndex, correctText } = this.readAnswers(row, format);
+            options.forEach((option, index) => {
+                text += `  Option ${index + 1}: ${option}\n`;
+            });
 
-            for (let j = 2; j <= 4; j++) {
-                if (row[j] && row[j].toString().trim()) {
-                    wrongAnswers.push(row[j].toString().trim());
-                }
-            }
-
-            if (correctAnswerText) {
-                allAnswers.push(correctAnswerText);
-                wrongAnswers.forEach(wrong => allAnswers.push(wrong));
-
-                allAnswers.forEach((answer, index) => {
-                    text += `  Option ${index + 1}: ${answer}\n`;
-                });
-
-                text += `  CORRECT_ANSWER_INDEX: 0\n`;
+            if (correctIndex !== -1) {
+                text += `  CORRECT_ANSWER_INDEX: ${correctIndex}\n`;
+            } else if (options.length > 0 || correctText) {
+                text += `  CORRECT ANSWER NOT FOUND: the sheet gives "${correctText}", which matches no option\n`;
             }
 
             text += '\n';
@@ -303,6 +379,7 @@ export class ExcelQuestionParser {
         text += '- Convert these existing questions to JSON format\n';
         text += '- Copy ALL text EXACTLY as written - do not change any words\n';
         text += '- Use CORRECT_ANSWER_INDEX number provided for each question\n';
+        text += '- If a question has no CORRECT_ANSWER_INDEX, leave out its correctAnswer field - do not guess\n';
         text += '- Do NOT translate or modify the language\n';
 
         return text;

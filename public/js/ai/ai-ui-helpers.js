@@ -858,6 +858,15 @@ export class AIUIHelpers {
                 // Sync batch info from parser
                 this.generator.batchInfo = excelQuestionParser.getBatchInfo();
 
+                const unmatched = excelQuestionParser.unmatchedQuestions;
+                if (unmatched.length > 0) {
+                    const list = unmatched.slice(0, 10).join(', ') + (unmatched.length > 10 ? ', ...' : '');
+                    toastNotifications.warning(
+                        `The correct answer matches no option in ${unmatched.length} question(s): ${list}. Correct the file, or these questions will be left out.`,
+                        10000
+                    );
+                }
+
                 logger.debug('Excel converted to structured text for AI');
             } else {
                 throw new Error('No valid data found in Excel file');
