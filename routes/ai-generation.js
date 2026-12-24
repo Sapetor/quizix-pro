@@ -323,10 +323,14 @@ function createAIGenerationRoutes(options) {
 
     router.post('/ollama/config', requireUser, async (req, res) => {
         const { url, enabled } = req.body;
-        if (typeof url === 'string' && url.trim()) {
+        const newUrl = typeof url === 'string' ? url.trim().replace(/\/+$/, '') : ''; // strip trailing slashes
+        // The settings form sends the stored URL back with every save. An unchanged
+        // URL is not checked: it can be the operator's own local one, which the check
+        // for changed URLs refuses.
+        if (newUrl && newUrl !== ollamaUrl.replace(/\/+$/, '')) {
             let parsed;
             try {
-                parsed = new URL(url.trim());
+                parsed = new URL(newUrl);
             } catch {
                 return res.status(400).json({ error: 'Invalid URL', messageKey: 'error_invalid_url' });
             }
@@ -337,7 +341,7 @@ function createAIGenerationRoutes(options) {
                 logger.warn(`Blocked Ollama URL config: ${url}`);
                 return res.status(403).json({ error: 'URL blocked', messageKey: 'error_url_blocked' });
             }
-            ollamaUrl = url.trim().replace(/\/+$/, ''); // strip trailing slashes
+            ollamaUrl = newUrl;
             ollamaUrlFromRuntimeConfig = true;
             logger.info('Ollama URL updated to:', ollamaUrl);
         }

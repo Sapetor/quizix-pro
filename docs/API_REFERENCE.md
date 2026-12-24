@@ -595,7 +595,7 @@ Change the Ollama URL or enable flag at runtime. Requires a signed-in user.
 
 **Request Body:** `{ "url": "http://quiz.example.com:11434", "enabled": true }` (both optional).
 
-A URL whose host resolves to a private or internal address is refused (`403`, `error_url_blocked`). A URL set this way is checked again on every later Ollama request.
+A new URL whose host resolves to a private or internal address is refused (`403`, `error_url_blocked`) and nothing is changed. Sending the stored URL again is accepted. A URL set this way is checked again on every later Ollama request.
 
 #### GET /api/ollama/models
 List available Ollama models. Returns `{ "models": [] }` when Ollama is disabled. While Ollama is enabled, this route, `POST /api/ollama/generate` and `GET /api/ollama/health` require a signed-in user or a direct LAN client; an anonymous request through the tunnel or a proxy gets `401` (`error_auth_required`).
