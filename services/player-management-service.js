@@ -235,9 +235,12 @@ class PlayerManagementService {
         // Same case-insensitive duplicate check handlePlayerNameChange applies.
         // Two students on the same name are indistinguishable on the roster,
         // leaderboard and export. A removed player's name stays taken, so another
-        // student cannot take over that score by typing the name.
+        // student cannot take over that score by typing the name. This socket's
+        // own lobby entry does not count: the client resends player-join when the
+        // answer is slow.
         const trimmedName = name.trim();
-        const nameTaken = [...game.players.values(), ...game.removedPlayers]
+        const otherPlayers = [...game.players.values()].filter(p => p.id !== socketId);
+        const nameTaken = [...otherPlayers, ...game.removedPlayers]
             .some(p => p.name.toLowerCase() === trimmedName.toLowerCase());
         if (nameTaken) {
             return {
@@ -246,6 +249,9 @@ class PlayerManagementService {
                 messageKey: 'error_name_already_taken'
             };
         }
+
+        // A lobby re-join replaces the entry; free its slot so a full lobby accepts it
+        game.players.delete(socketId);
 
         // Add player to game (returns result object with success/error)
         const addResult = game.addPlayer(socketId, name);
