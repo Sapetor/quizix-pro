@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tests/e2e/offline-no-cdn.spec.js` hosts a game with every non-local request aborted and fails on any external request; `tests/unit/vendored-libs.test.js` checks references and checksums. Verified in Chromium only. The debug pages under `ENABLE_DEBUG_ROUTES` still reference CDNs.
 
 ### Security
+- Creating a game no longer sends its PIN and title to every connected browser: `game-available` has no payload.
 - Production dependencies updated by `npm audit fix` within their existing ranges (zod 4.6.7, multer 2.5.0, body-parser 1.20.9, qs 6.16.2, undici 7.30.2): `npm audit --omit=dev` reports 0 vulnerabilities. Dev-only tooling still has 20 low and moderate advisories that need breaking upgrades.
 - Bug hunt of 2026-11-12 (three review agents, each finding checked by a second reviewer, each fix branch reviewed again before merge):
   - The `/js/*` fallback handler no longer serves files outside `public/js` through raw `..` segments. Before, `GET /js/../../quizzes/.session-secret` returned the file to a client connecting directly to the port. Rotate `quizzes/.session-secret` or `SESSION_SECRET` on instances that were reachable by untrusted clients.
@@ -48,6 +49,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Earlier on this branch (commit fc2ff1c): SheetJS vendored, signup gated, manim and container hardening, `unsafe-inline` dropped from the CSP.
 
 ### Fixed
+- Bug hunt of 2026-12-24 (27 findings; every fix has a test that failed before it, and each fix branch was reviewed by a second agent):
+  - Editor: after deleting a question, adding or duplicating another one could change the correct answer of an existing multiple-choice question to A. Radio group names are now never reused.
+  - Editor: the autosaved draft is offered again when the host editor opens empty. Cancel deletes the draft.
+  - Editor: out-of-range times, tolerance and discussion time are kept within the allowed range, and a refused save names the field.
+  - Editor: a blank numeric answer is refused with a message; before, it was saved as 0. Hosting from the editor now runs the same question checks as saving.
+  - Editor: a refused image or a failed upload shows a message.
+  - Multiple-correct questions show their correct options in the answer reveal, the saved results and the full-quiz preview. Results saved earlier do not contain the answer key.
+  - The "Host disconnected" overlay no longer covers the next game after the host was gone for more than 30 seconds. It offers Return to Menu after 5 seconds.
+  - A host who reloads and creates a new game within 30 seconds takes the players along, and the results of the old game are saved. The host's session is still required; the PIN alone is refused.
+  - Players moved to a new game appear in the host's lobby, and a mute from the old game is cleared.
+  - Power-ups and consensus mode work after a player reloads the page during a game.
+  - Extend-time and 50-50 are refused, and stay available, when no question is running.
+  - Consensus mode: the settings made in the editor are used when hosting, true-false questions can be voted on, proposals, Lock Consensus, quick responses and chat reach the server, and the display is cleared between games.
+  - A player-join repeated by the same socket in the lobby no longer returns "Name is already taken".
+  - Shutdown with connected clients takes at most 3 seconds and exits with code 0; before, it took 10 seconds and exited with code 1.
+  - AI generator: OpenAI requests go through the server (`POST /api/openai/generate`, and `openai` in `/api/ai/complete`), because the CSP blocks direct calls. Tested with mocked responses only.
+  - AI generator: without a key in the browser the server decides, so server keys work for signed-in users.
+  - AI generator: errors from Gemini, Ollama and OpenAI are shown as they are, and rate limits are not retried.
+  - AI generator: questions keep up to 6 options, and the correct one is never cut.
+  - Excel import: the Correct column (answer text, letter or number) and cells holding 0 are read, a new upload or typed text drops the previous spreadsheet, and files over 50 rows work with Claude and Gemini. Batches start at least 7 seconds apart to stay within the server's rate limit.
+  - The Ollama settings can be saved with the unchanged local URL; changed private URLs are still blocked.
+  - Results: with randomized answers the viewer names the option each player picked.
+  - Results: one definition of the success rate everywhere. It covers the non-poll questions that at least one player answered, and a missing answer counts as wrong. Percentages of older games can change.
+  - Results: polls and questions nobody answered are N/A in the exports and are left out of session comparisons.
+  - Results: the list opens right after a game, and includes that game.
+  - Practice: 50-50 hides only wrong options, ordering gives partial credit, a tolerance of 0 is respected, Extend Time adds 10 seconds on screen as well, and explanations and videos are shown.
 - A player who leaves or is dropped from a running game and joins again from the same device (or, without a device id, with the same name) resumes their own record: score, answers and power-up state carry over, an answer already given cannot be given again, and the saved results have one row per player. Before, a leave deleted the player from the results, and a new join created a second player at 0 points who could answer the current question again. Names of players who left are reserved for the rest of the game against other devices. A resume is refused when the game is full. A refused extend-time resynchronizes the player's countdown.
 - Simultaneous first signups on an empty instance create only one account.
 - Expired per-IP auth rate-limit entries are removed instead of accumulating.

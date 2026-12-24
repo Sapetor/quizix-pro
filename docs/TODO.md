@@ -15,6 +15,36 @@ editor design pass, mobile selects, upload-GC dotfile guard, theme-drift
 gotcha (now docs/GOTCHAS.md #17). Items below are the residue plus new
 findings from that sweep._
 
+## From the 2026-12-24 bug hunt
+
+Seen while fixing the 27 findings and left open. "Read" means found in the
+code but not reproduced.
+
+- [ ] **Consensus mode with multiple-correct, ordering and numeric questions.**
+  Players can lock only one option, which scores 0 points; numeric questions
+  show no proposals at all. Block these types, warn the host, or build support.
+- [ ] **Session selector in the results comparison** inserts quiz title and
+  filename into HTML without `escapeHtml` (read):
+  `createSessionSelectorModal` in `results-viewer/results-comparison.js`.
+- [ ] **Host network dropped silently.** The server sees the old host socket as
+  connected until the ping timeout, so a new game created before that does not
+  get the players.
+- [ ] **OpenAI proxy** has been tested with mocked responses only.
+- [ ] **Untranslated texts** in the AI generator popups and batch messages, and
+  the message keys `error_question_ended`, `error_openai_api`,
+  `error_openai_connect`, `error_invalid_api_key`, `error_api_forbidden`,
+  `error_api_quota_exceeded` and `error_claude_api`.
+- [ ] **Excel rows whose correct answer matches no option** depend on the AI
+  leaving the answer out. Removing them before sending would be safer.
+- [ ] **Empty 200 replies** from Ollama and Claude still give an unreadable error.
+- [ ] **50-50 after a reload** in the same question: the hidden options are
+  visible again (read).
+- [ ] **Polls in practice mode** count against the final accuracy (read).
+- [ ] **Unreached questions in the analytics:** the drill-down shows 0.0% and
+  concept mastery shows 0%.
+- [ ] **Live tolerance 0** is replaced by the default in the live numeric
+  statistics (`question-type-service.js`, `buildStatistics`; read).
+
 ## From the 2026-10-02 pending-review session
 
 Open items from the dependency, baseline and rejoin work. Items completed in
