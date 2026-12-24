@@ -28,6 +28,7 @@ const {
     saveQuizSchema,
     claudeGenerateSchema,
     geminiGenerateSchema,
+    openaiGenerateSchema,
     extractUrlSchema,
     aiCompleteSchema,
     createFolderSchema,
@@ -522,6 +523,7 @@ app.use('/api', createAIGenerationRoutes({
     validateBody,
     claudeGenerateSchema,
     geminiGenerateSchema,
+    openaiGenerateSchema,
     extractUrlSchema,
     aiCompleteSchema,
     isProduction

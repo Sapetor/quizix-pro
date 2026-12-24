@@ -6,7 +6,7 @@
  * and toasts are replaced.
  */
 
-const { claudeGenerateSchema } = require('../../services/validation-schemas.js');
+const { claudeGenerateSchema, openaiGenerateSchema } = require('../../services/validation-schemas.js');
 
 const mockKeys = {};
 jest.mock('../../public/js/services/secure-storage-service.js', () => {
@@ -313,4 +313,16 @@ describe('provider errors', () => {
         expect(requests).toHaveLength(1);
         expect(toastNotifications.error.mock.calls.flat().join()).toContain('Failed to connect to Gemini API');
     });
+});
+
+test('OpenAI questions are requested through the server', async () => {
+    mockKeys.api_key_openai = 'sk-browser';
+    byId('ai-provider').value = 'openai';
+    type('A text about volcanoes');
+    respond = (_url, body) => reply(200, { choices: [{ message: { content: JSON.stringify(questionsFor(body)) } }] });
+    await generate();
+
+    expect(requests[0].url).toBe('http://localhost/api/openai/generate');
+    expect(openaiGenerateSchema.parse(requests[0].body)).toMatchObject({ apiKey: 'sk-browser', model: 'gpt-4o-mini' });
+    expect(quizManager.added).toEqual(['typed']);
 });

@@ -20,7 +20,7 @@ function buildApp() {
     app.use('/api', createAIGenerationRoutes({
         logger: { debug() {}, info() {}, warn() {}, error() {} },
         validateBody: passthrough,
-        claudeGenerateSchema: {}, geminiGenerateSchema: {}, extractUrlSchema: {}, aiCompleteSchema: {},
+        claudeGenerateSchema: {}, geminiGenerateSchema: {}, openaiGenerateSchema: {}, extractUrlSchema: {}, aiCompleteSchema: {},
         isProduction: false,
     }));
     return app;

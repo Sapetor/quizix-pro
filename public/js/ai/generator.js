@@ -44,7 +44,7 @@ import { AIQuestionPreview } from './ai-question-preview.js';
 import { AIBatchProcessor } from './ai-batch-processor.js';
 import { AIUIHelpers } from './ai-ui-helpers.js';
 
-// numQuestions limit of the server proxy (services/validation-schemas.js)
+// Most questions in one request to a paid provider (numQuestions in services/validation-schemas.js)
 const MAX_QUESTIONS_PER_REQUEST = 50;
 
 export class AIQuestionGenerator {

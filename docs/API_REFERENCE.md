@@ -507,12 +507,12 @@ The file is opened as a zip with jszip and the `<a:t>` text runs of `ppt/slides/
 
 ### AI Integration
 
-**Keys and rate limits for `POST /api/claude/generate`, `POST /api/gemini/generate` and `POST /api/ai/complete`:**
-- A key in the request body (`apiKey`) is used in preference to the server key (`CLAUDE_API_KEY` or `GEMINI_API_KEY`).
-- Every request is rate limited per client IP, whichever key it uses. The three routes share one counter of 10 requests per minute (`429`, `messageKey: "error_rate_limited"`, `retryAfter` in seconds). Allowed responses carry `X-RateLimit-Remaining`. The check runs after body validation.
+**Keys and rate limits for `POST /api/claude/generate`, `POST /api/gemini/generate`, `POST /api/openai/generate` and `POST /api/ai/complete`:**
+- A key in the request body (`apiKey`) is used in preference to the server key (`CLAUDE_API_KEY`, `GEMINI_API_KEY` or `OPENAI_API_KEY`).
+- Every request is rate limited per client IP, whichever key it uses. The four routes share one counter of 10 requests per minute (`429`, `messageKey: "error_rate_limited"`, `retryAfter` in seconds). Allowed responses carry `X-RateLimit-Remaining`. The check runs after body validation.
 - Spending the server key requires a signed-in user: a request without `apiKey` from an anonymous client gets `401` (`error_auth_required`) when a server key is configured.
 - With no key from either source the route returns `400` (`error_api_key_required`).
-- Provider errors are passed through with the provider's status code. The two generate routes map the `messageKey` (`error_invalid_api_key` for 401, `error_rate_limited` for 429, `error_invalid_request` for 400). Upstream requests time out after 120 seconds.
+- Provider errors are passed through with the provider's status code. The generate routes map the `messageKey` (`error_invalid_api_key` for 401, `error_rate_limited` for 429, `error_invalid_request` for 400). Upstream requests time out after 120 seconds.
 
 #### POST /api/claude/generate
 Generate quiz questions using Claude AI.
@@ -539,6 +539,13 @@ Generate quiz questions using Gemini.
 
 **Response:** the Gemini `generateContent` response body, with an added `_finishReason` field (for example `"MAX_TOKENS"` when the output was truncated). Gemini 402 and 403 map to `error_api_quota_exceeded` and `error_api_forbidden`.
 
+#### POST /api/openai/generate
+Generate quiz questions using OpenAI.
+
+**Request Body:** `prompt`, `apiKey`, `model` and `contentFlags` as in the Claude route; `model` defaults to `gpt-4o-mini`.
+
+**Response:** the OpenAI Chat Completions response body, unchanged. OpenAI 402 and 403 map to `error_api_quota_exceeded` and `error_api_forbidden`.
+
 #### POST /api/ai/complete
 General-purpose completion used by other client features.
 
@@ -554,7 +561,7 @@ General-purpose completion used by other client features.
 }
 ```
 
-`provider` is `claude` or `gemini`; `maxTokens` 100 to 32000.
+`provider` is `claude`, `gemini` or `openai`; `maxTokens` 100 to 32000.
 
 **Response:** `{ "text": "..." }`
 
@@ -575,6 +582,7 @@ Check AI provider configuration status.
 {
   "claudeKeyConfigured": true,
   "geminiKeyConfigured": false,
+  "openaiKeyConfigured": false,
   "ollamaAvailable": false
 }
 ```
@@ -606,7 +614,7 @@ Proxy a generation request to Ollama's `/api/generate`.
 
 **Request Body:** `{ "model": "llama3", "prompt": "...", "stream": false, "options": {} }`. `model` and `prompt` are required (`400`).
 
-Returns `503` (`error_ollama_disabled`) when Ollama is disabled and `401` (`error_auth_required`) for an anonymous client that is not on the LAN. Otherwise every request is rate limited per client IP to 20 per minute, on a counter separate from the Claude and Gemini routes. No API key is involved. **Response:** Ollama's response body.
+Returns `503` (`error_ollama_disabled`) when Ollama is disabled and `401` (`error_auth_required`) for an anonymous client that is not on the LAN. Otherwise every request is rate limited per client IP to 20 per minute, on a counter separate from the Claude, Gemini and OpenAI routes. No API key is involved. **Response:** Ollama's response body.
 
 #### GET /api/ollama/health
 **Response:** `{ "running": true }`; `false` when disabled or unreachable (3-second timeout).

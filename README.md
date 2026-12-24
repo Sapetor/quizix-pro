@@ -58,6 +58,7 @@ Quizzes can be generated from a prompt, a pasted URL, or an uploaded PDF, DOCX o
 |---|---|---|
 | Claude (Anthropic) | `CLAUDE_API_KEY`, or a key supplied in the UI | Outbound |
 | Gemini (Google) | `GEMINI_API_KEY`, or a key supplied in the UI | Outbound |
+| OpenAI | `OPENAI_API_KEY`, or a key supplied in the UI | Outbound |
 | Ollama | A local Ollama server and `OLLAMA_ENABLED=true` (or enabled at runtime by a logged-in user) | Local only |
 
 Hosts can paste their own API key in the UI. A key sent with the request is used in preference to
@@ -103,6 +104,7 @@ Environment variables, via `.env` — see [.env.example](.env.example).
 | `CLAUDE_MODEL` | Claude model override | `claude-sonnet-4-5` |
 | `GEMINI_API_KEY` | Server-side Gemini key | unset |
 | `GEMINI_MODEL` | Gemini model override | `gemini-2.5-flash` |
+| `OPENAI_API_KEY` | Server-side OpenAI key | unset |
 | `OLLAMA_ENABLED` | `true` enables Ollama generation | unset |
 | `OLLAMA_URL` | Ollama server address | `http://localhost:11434` |
 | `MANIM_ENABLED` | `true` enables Manim animation rendering, which runs operator-supplied Python | unset |

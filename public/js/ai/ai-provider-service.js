@@ -24,7 +24,7 @@ const PROVIDERS = {
     openai: {
         name: 'OpenAI',
         apiKey: true,
-        endpoint: 'https://api.openai.com/v1/chat/completions',
+        endpoint: 'api/openai/generate',
         models: [AI.OPENAI_MODEL, 'gpt-4']
     },
     claude: {
@@ -132,33 +132,6 @@ export class AIProviderService {
     }
 
     /**
-     * Build a system prompt for AI quiz generation based on content flags.
-     * Client-side mirror of the server helper (needed for OpenAI direct calls).
-     * @param {Object|null} contentFlags - { needsLatex, needsCodeBlocks, language }
-     * @returns {string} System prompt
-     */
-    buildSystemPrompt(contentFlags) {
-        const parts = ['You are a quiz question generator.'];
-
-        parts.push('OUTPUT FORMAT: Always output valid JSON arrays starting with [ and ending with ].');
-
-        const includeAll = !contentFlags;
-        const needsLatex = includeAll || contentFlags?.needsLatex;
-        const needsCode = includeAll || contentFlags?.needsCodeBlocks;
-
-        if (needsLatex) {
-            parts.push('MATHEMATICAL EXPRESSIONS: For ALL mathematical expressions, equations, formulas, or symbols, you MUST use LaTeX syntax wrapped in $ or $$ delimiters. Examples: inline math like $E = mc^2$ or $\\frac{x+1}{2}$, display math like $$\\int_0^\\infty e^{-x} dx = 1$$. NEVER output math as plain text.');
-        }
-
-        if (needsCode) {
-            const langHint = contentFlags?.language ? ` Primary language: ${contentFlags.language}.` : '';
-            parts.push(`CODE SNIPPETS: For ALL code snippets, you MUST use markdown code blocks with language specification. Format: \`\`\`language\\ncode here\\n\`\`\`. Use inline code \`like this\` for variable names, function names, and keywords. NEVER output code as plain text.${langHint}`);
-        }
-
-        return parts.join('\n\n');
-    }
-
-    /**
      * Generate content using the specified provider
      * @param {string} provider - Provider name
      * @param {string} prompt - The prompt to send
@@ -230,7 +203,7 @@ export class AIProviderService {
     }
 
     /**
-     * Generate with OpenAI
+     * Generate with OpenAI (via server proxy)
      * @param {string} prompt - The prompt
      * @param {Object} options - Options
      * @returns {Promise<string>} Response text
@@ -238,25 +211,16 @@ export class AIProviderService {
     async generateWithOpenAI(prompt, options = {}) {
         const apiKey = await secureStorage.getSecureItem('api_key_openai');
 
-        const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        const response = await fetch(APIHelper.getApiUrl('api/openai/generate'), {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiKey}`
+                'Content-Type': 'application/json'
             },
             body: JSON.stringify({
+                prompt: prompt,
+                apiKey: apiKey || undefined,
                 model: options.model || AI.OPENAI_MODEL,
-                messages: [
-                    {
-                        role: 'system',
-                        content: this.buildSystemPrompt(options.contentFlags || null)
-                    },
-                    {
-                        role: 'user',
-                        content: prompt
-                    }
-                ],
-                temperature: options.temperature || AI.DEFAULT_TEMPERATURE
+                contentFlags: options.contentFlags || null
             })
         });
 
@@ -265,7 +229,11 @@ export class AIProviderService {
         }
 
         const data = await response.json();
-        return data.choices[0].message.content;
+        const content = data.choices?.[0]?.message?.content;
+        if (!content) {
+            throw new Error('Invalid OpenAI API response structure');
+        }
+        return content;
     }
 
     /**

@@ -26,8 +26,16 @@ const { getClientIp, isDirectLocalClient } = require('../middleware/client-ip');
  * @returns {Promise<{ok: true, data: any} | {ok: false, status: number, errorText: string}>}
  */
 const AI_PROVIDER_TIMEOUT_MS = 120000;
+const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 
 async function callProvider({ url, headers, body, timeoutMs = AI_PROVIDER_TIMEOUT_MS }) {
+    try {
+        new Headers(headers);
+    } catch {
+        // fetch would throw an error that repeats the header, and with it the API key
+        throw new Error('The API key contains characters that are not allowed');
+    }
+
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -83,7 +91,7 @@ function createSafeLookup(isPrivate) {
 
 /**
  * AI Generation Routes
- * Handles Ollama, Claude, and Gemini AI generation endpoints with BYOK rate limiting
+ * Handles Ollama, Claude, Gemini and OpenAI generation endpoints with BYOK rate limiting
  *
  * Factory function to create AI generation routes with dependencies
  * @param {Object} options - Configuration options
@@ -91,6 +99,7 @@ function createSafeLookup(isPrivate) {
  * @param {Function} options.validateBody - Request body validation middleware factory
  * @param {Object} options.claudeGenerateSchema - Validation schema for Claude endpoint
  * @param {Object} options.geminiGenerateSchema - Validation schema for Gemini endpoint
+ * @param {Object} options.openaiGenerateSchema - Validation schema for OpenAI endpoint
  * @param {Object} options.extractUrlSchema - Validation schema for URL extraction endpoint
  * @param {boolean} options.isProduction - Production environment flag
  * @returns {express.Router} Configured router
@@ -101,12 +110,13 @@ function createAIGenerationRoutes(options) {
         validateBody,
         claudeGenerateSchema,
         geminiGenerateSchema,
+        openaiGenerateSchema,
         extractUrlSchema,
         aiCompleteSchema,
         isProduction
     } = options;
 
-    const required = { logger, validateBody, claudeGenerateSchema, geminiGenerateSchema, extractUrlSchema, aiCompleteSchema };
+    const required = { logger, validateBody, claudeGenerateSchema, geminiGenerateSchema, openaiGenerateSchema, extractUrlSchema, aiCompleteSchema };
     for (const [name, value] of Object.entries(required)) {
         if (!value) throw new Error(`${name} is required for AI generation routes`);
     }
@@ -726,6 +736,108 @@ function createAIGenerationRoutes(options) {
         }
     });
 
+    // ==================== OPENAI ROUTES ====================
+
+    // OpenAI API proxy endpoint. Same two key modes as Claude and Gemini
+    // (OPENAI_API_KEY env var, or a key in the request body). The browser cannot
+    // call OpenAI itself: the CSP allows connections to this server only.
+    router.post('/openai/generate', validateBody(openaiGenerateSchema), async (req, res) => {
+        try {
+            const { prompt, apiKey: clientApiKey, model, contentFlags } = req.validatedBody;
+
+            // Prefer a client-provided key (BYOK); fall back to the server key.
+            const serverApiKey = process.env.OPENAI_API_KEY;
+            const usingServerKey = !clientApiKey && !!serverApiKey;
+            const apiKey = clientApiKey || serverApiKey;
+
+            const clientIP = getClientIp(req);
+            const rateCheck = byokLimiter.check(clientIP);
+            if (!rateCheck.allowed) {
+                logger.warn(`AI generate rate limit exceeded for IP: ${clientIP}`);
+                return res.status(429).json({
+                    error: 'Rate limit exceeded',
+                    messageKey: 'error_rate_limited',
+                    message: `Too many requests. Please wait ${rateCheck.retryAfter} seconds.`,
+                    retryAfter: rateCheck.retryAfter
+                });
+            }
+            res.set('X-RateLimit-Remaining', rateCheck.remaining.toString());
+
+            // Anonymous users must not be able to spend the server-side key.
+            if (usingServerKey && !req.user) {
+                return res.status(401).json({
+                    error: 'Authentication required',
+                    messageKey: 'error_auth_required'
+                });
+            }
+
+            if (!apiKey || apiKey.trim().length === 0) {
+                return res.status(400).json({
+                    error: 'API key is required',
+                    messageKey: 'error_api_key_required',
+                    hint: serverApiKey ? undefined : 'Set OPENAI_API_KEY environment variable or provide key in request'
+                });
+            }
+
+            logger.info(`Using OpenAI model: ${model}`);
+
+            const result = await callProvider({
+                url: OPENAI_CHAT_URL,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${apiKey}`
+                },
+                body: {
+                    model,
+                    messages: [
+                        { role: 'system', content: buildSystemPrompt(contentFlags || null) },
+                        { role: 'user', content: prompt }
+                    ],
+                    temperature: 0.7
+                }
+            });
+
+            if (!result.ok) {
+                logger.error('OpenAI API error:', result.status);
+
+                let errorMessage = `OpenAI API error: ${result.status}`;
+                let messageKey = 'error_openai_api';
+                if (result.status === 401) {
+                    errorMessage = 'Invalid API key. Please check your OpenAI API key and try again.';
+                    messageKey = 'error_invalid_api_key';
+                } else if (result.status === 429) {
+                    errorMessage = 'Rate limit or quota exceeded. Please check your OpenAI account or try again later.';
+                    messageKey = 'error_rate_limited';
+                } else if (result.status === 400) {
+                    errorMessage = 'Invalid request. Please check your input and try again.';
+                    messageKey = 'error_invalid_request';
+                } else if (result.status === 403) {
+                    errorMessage = 'Access forbidden. Please check your API key permissions.';
+                    messageKey = 'error_api_forbidden';
+                } else if (result.status === 402) {
+                    errorMessage = 'Quota exceeded. Please check your account billing and quotas.';
+                    messageKey = 'error_api_quota_exceeded';
+                }
+
+                return res.status(result.status).json({
+                    error: errorMessage,
+                    messageKey,
+                    // An error about the key can repeat part of it, so the text stays here for the server key
+                    details: isProduction || usingServerKey ? undefined : result.errorText
+                });
+            }
+
+            res.json(result.data);
+        } catch (error) {
+            logger.error('OpenAI proxy error:', error.message);
+            res.status(500).json({
+                error: 'Failed to connect to OpenAI API',
+                messageKey: 'error_openai_connect',
+                details: isProduction ? undefined : error.message // Hide details in production
+            });
+        }
+    });
+
     // ==================== URL EXTRACTION ROUTE ====================
 
     // undici Agent whose connections validate their own DNS answer (created on
@@ -993,7 +1105,11 @@ function createAIGenerationRoutes(options) {
             const { provider, prompt, system, model, apiKey: clientApiKey, maxTokens } = req.validatedBody;
 
             // Determine API key: server-side env var, then client-provided
-            const envKeyName = provider === 'claude' ? 'CLAUDE_API_KEY' : 'GEMINI_API_KEY';
+            const envKeyName = {
+                claude: 'CLAUDE_API_KEY',
+                gemini: 'GEMINI_API_KEY',
+                openai: 'OPENAI_API_KEY'
+            }[provider];
             const serverApiKey = process.env[envKeyName];
             const usingServerKey = !clientApiKey && !!serverApiKey;
             const apiKey = clientApiKey || serverApiKey;
@@ -1110,6 +1226,35 @@ function createAIGenerationRoutes(options) {
                     }
                 }
                 if (!responseText) responseText = parts[0]?.text || '';
+
+            } else if (provider === 'openai') {
+                const result = await callProvider({
+                    url: OPENAI_CHAT_URL,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${apiKey}`
+                    },
+                    body: {
+                        model: model || 'gpt-4o-mini',
+                        messages: [
+                            { role: 'system', content: system },
+                            { role: 'user', content: prompt }
+                        ],
+                        temperature: 0.7,
+                        max_tokens: maxTokens
+                    }
+                });
+
+                if (!result.ok) {
+                    logger.error('OpenAI AI complete error:', result.status);
+                    return res.status(result.status).json({
+                        error: `OpenAI API error: ${result.status}`,
+                        messageKey: 'error_openai_api',
+                        details: isProduction || usingServerKey ? undefined : result.errorText
+                    });
+                }
+
+                responseText = result.data.choices?.[0]?.message?.content || '';
             }
 
             res.json({ text: responseText });
@@ -1130,6 +1275,7 @@ function createAIGenerationRoutes(options) {
         res.json({
             claudeKeyConfigured: !!process.env.CLAUDE_API_KEY,
             geminiKeyConfigured: !!process.env.GEMINI_API_KEY,
+            openaiKeyConfigured: !!process.env.OPENAI_API_KEY,
             ollamaAvailable: ollamaEnabled
             // Don't expose actual keys, just whether they're configured
         });

@@ -378,6 +378,7 @@ export class ManimEditor {
                             if (cfg) {
                                 if (provider === 'claude' && cfg.claudeKeyConfigured) hasKey = true;
                                 if (provider === 'gemini' && cfg.geminiKeyConfigured) hasKey = true;
+                                if (provider === 'openai' && cfg.openaiKeyConfigured) hasKey = true;
                             }
                         } catch (_) { /* ignore — indicator just stays ✘ */ }
                     }

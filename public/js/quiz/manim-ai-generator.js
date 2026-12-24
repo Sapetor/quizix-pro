@@ -187,9 +187,7 @@ class ManimAIGenerator {
 
         if (provider === 'ollama') {
             rawText = await this._generateWithOllama(userPrompt, model);
-        } else if (provider === 'openai') {
-            rawText = await this._generateWithOpenAI(userPrompt, model);
-        } else if (provider === 'claude' || provider === 'gemini') {
+        } else if (['openai', 'claude', 'gemini'].includes(provider)) {
             rawText = await this._generateViaProxy(provider, userPrompt, model);
         } else {
             throw new Error(`Unknown AI provider: ${provider}`);
@@ -237,47 +235,9 @@ class ManimAIGenerator {
     }
 
     /**
-     * Generate via OpenAI (direct from browser).
-     * @param {string} prompt
-     * @param {string} model
-     * @returns {Promise<string>}
-     */
-    async _generateWithOpenAI(prompt, model) {
-        const apiKey = await secureStorage.getSecureItem('api_key_openai');
-        if (!apiKey) {
-            throw new Error('OpenAI API key not configured');
-        }
-
-        const response = await fetch('https://api.openai.com/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiKey}`
-            },
-            body: JSON.stringify({
-                model: model || 'gpt-4o',
-                messages: [
-                    { role: 'system', content: MANIM_SYSTEM_PROMPT },
-                    { role: 'user', content: prompt }
-                ],
-                temperature: 0.7,
-                max_tokens: 4096
-            })
-        });
-
-        if (!response.ok) {
-            const err = await response.text();
-            throw new Error(`OpenAI error (${response.status}): ${err}`);
-        }
-
-        const data = await response.json();
-        return data.choices[0].message.content;
-    }
-
-    /**
-     * Generate via server proxy for Claude/Gemini (avoids CORS + hardcoded quiz prompts).
+     * Generate via server proxy for OpenAI/Claude/Gemini (avoids CORS + hardcoded quiz prompts).
      * Uses the new /api/ai/complete general-purpose route.
-     * @param {'claude'|'gemini'} provider
+     * @param {'openai'|'claude'|'gemini'} provider
      * @param {string} prompt
      * @param {string} model
      * @returns {Promise<string>}
