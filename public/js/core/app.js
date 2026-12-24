@@ -366,6 +366,8 @@ export class QuizGame {
             if (!isPhone()) this.quizManager.offerDraftRestore();
         };
         bindElement('host-btn', 'click', openHostEditor);
+        // The onboarding tour opens the editor itself: ask before the first edit
+        bindElement('host-screen', 'focusin', () => this.quizManager.offerDraftRestore());
         // Carry the PIN the hero card is already displaying into the join form.
         // landing.js publishes it as data-live-pin, and only for a real active
         // game — never for the decorative animated digits.

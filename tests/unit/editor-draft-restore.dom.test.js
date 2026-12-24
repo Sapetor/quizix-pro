@@ -204,4 +204,12 @@ describe('restoring the autosaved draft', () => {
         await jest.advanceTimersByTimeAsync(60000);
         expect(stored().questions[0].question).toBe('Edited');
     });
+
+    test('asks before the first edit when the editor was opened by the tutorial', async () => {
+        storeDraft();
+        addQuestion(); // showScreen('host-screen') without the host button
+        document.getElementById('quiz-title').focus();
+        await settle();
+        expect(dialog()).not.toBeNull();
+    });
 });
