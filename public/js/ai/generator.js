@@ -423,19 +423,7 @@ export class AIQuestionGenerator {
                 } catch (providerError) {
                     logger.debug(`Provider error on attempt ${attempt}:`, providerError.message);
 
-                    if (providerError.message.includes('Invalid') && providerError.message.includes('API key')) {
-                        this.showApiKeyErrorPopup(provider, 'invalid', providerError.message);
-                        return;
-                    } else if (providerError.message.includes('401') || providerError.message.includes('Unauthorized')) {
-                        this.showApiKeyErrorPopup(provider, 'invalid', 'Unauthorized - please check your API key');
-                        return;
-                    } else if (providerError.message.includes('429') || providerError.message.includes('rate limit')) {
-                        this.showApiKeyErrorPopup(provider, 'network', 'Rate limit exceeded - please try again in a few minutes');
-                        return;
-                    } else if (providerError.message.includes('quota') || providerError.message.includes('billing')) {
-                        this.showApiKeyErrorPopup(provider, 'invalid', 'Account quota exceeded or billing issue - please check your account');
-                        return;
-                    }
+                    if (this.showProviderError(provider, providerError)) return;
 
                     const isJsonError = providerError.message.includes('Invalid JSON') ||
                                        providerError.message.includes('JSON parsing') ||
@@ -475,6 +463,28 @@ export class AIQuestionGenerator {
             if (generateBtn) generateBtn.disabled = false;
             if (statusDiv) statusDiv.classList.add('hidden');
             this.isGenerating = false;
+        }
+    }
+
+    /**
+     * Show the popup for a provider error that a retry cannot fix
+     * @param {string} provider - Provider key
+     * @param {Error} error - Error from the provider service
+     * @returns {boolean} False when nothing was shown and a retry may help
+     */
+    showProviderError(provider, error) {
+        switch (error.status) {
+            case 401:
+                this.showApiKeyErrorPopup(provider, 'invalid', error.message);
+                return true;
+            case 402:
+                this.showApiKeyErrorPopup(provider, 'invalid', 'Account quota exceeded or billing issue - please check your account');
+                return true;
+            case 429:
+                this.showApiKeyErrorPopup(provider, 'network', 'Rate limit exceeded - please try again in a few minutes');
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -546,53 +556,39 @@ export class AIQuestionGenerator {
     async generateWithClaude(prompt) {
         logger.debug('generateWithClaude called');
 
-        try {
-            const modelSelect = dom.get('claude-model');
-            const selectedModel = modelSelect?.value || 'claude-sonnet-4-5';
+        const modelSelect = dom.get('claude-model');
+        const selectedModel = modelSelect?.value || 'claude-sonnet-4-5';
 
-            const rawResponse = await aiProviderService.generateWithClaude(prompt, {
-                model: selectedModel,
-                numQuestions: this.requestedQuestionCount || 5,
-                contentFlags: this.lastContentInfo ? {
-                    needsLatex: this.lastContentInfo.needsLatex,
-                    needsCodeBlocks: this.lastContentInfo.needsCodeBlocks,
-                    language: this.lastContentInfo.language
-                } : null
-            });
+        const rawResponse = await aiProviderService.generateWithClaude(prompt, {
+            model: selectedModel,
+            numQuestions: this.requestedQuestionCount || 5,
+            contentFlags: this.lastContentInfo ? {
+                needsLatex: this.lastContentInfo.needsLatex,
+                needsCodeBlocks: this.lastContentInfo.needsCodeBlocks,
+                language: this.lastContentInfo.language
+            } : null
+        });
 
-            return this.parseAIResponse(rawResponse);
-
-        } catch (error) {
-            logger.debug('Claude generation error caught:', error.message);
-            this.showSimpleErrorPopup('Claude Error', error.message, '\u274C');
-            throw error;
-        }
+        return this.parseAIResponse(rawResponse);
     }
 
     async generateWithGemini(prompt) {
         logger.debug('generateWithGemini called');
 
-        try {
-            const modelSelect = dom.get('gemini-model');
-            const selectedModel = modelSelect?.value || 'gemini-2.5-flash';
+        const modelSelect = dom.get('gemini-model');
+        const selectedModel = modelSelect?.value || 'gemini-2.5-flash';
 
-            const rawResponse = await aiProviderService.generateWithGemini(prompt, {
-                model: selectedModel,
-                numQuestions: this.requestedQuestionCount || 5,
-                contentFlags: this.lastContentInfo ? {
-                    needsLatex: this.lastContentInfo.needsLatex,
-                    needsCodeBlocks: this.lastContentInfo.needsCodeBlocks,
-                    language: this.lastContentInfo.language
-                } : null
-            });
+        const rawResponse = await aiProviderService.generateWithGemini(prompt, {
+            model: selectedModel,
+            numQuestions: this.requestedQuestionCount || 5,
+            contentFlags: this.lastContentInfo ? {
+                needsLatex: this.lastContentInfo.needsLatex,
+                needsCodeBlocks: this.lastContentInfo.needsCodeBlocks,
+                language: this.lastContentInfo.language
+            } : null
+        });
 
-            return this.parseAIResponse(rawResponse);
-
-        } catch (error) {
-            logger.debug('Gemini generation error caught:', error.message);
-            this.showSimpleErrorPopup('Gemini Error', error.message, '\u274C');
-            throw error;
-        }
+        return this.parseAIResponse(rawResponse);
     }
 
     parseAIResponse(responseText) {
@@ -872,10 +868,8 @@ export class AIQuestionGenerator {
 
         // Use document.getElementById directly (not dom.get) because these are
         // ephemeral elements — the dom cache returns stale removed elements
-        const existingModal = document.getElementById('simple-error-modal');
-        if (existingModal) {
-            existingModal.remove();
-        }
+        // An open popup is closed through its button, which also unlocks scrolling
+        document.getElementById('simple-error-ok')?.click();
 
         const safeIcon = escapeHtml(icon || '\u274C');
         const safeTitle = escapeHtml(title || 'Error');

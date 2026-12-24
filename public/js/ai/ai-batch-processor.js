@@ -101,18 +101,16 @@ export class AIBatchProcessor {
         this.generator.requestedQuestionCount = questionCount;
         const prompt = this.generator.buildPrompt(structuredText, questionCount, difficulty, selectedTypes);
 
-        // Generate questions for this batch with error handling
-        const questions = await errorHandler.wrapAsyncOperation(
-            async () => await this.generateWithProvider(provider, prompt),
-            {
-                context: { operation: 'batch-generation', batch: currentBatch },
-                retryable: false,
-                fallback: () => {
-                    showAlert(`Batch ${currentBatch} failed. Please try again.`, 'error');
-                    return [];
-                }
+        let questions;
+        try {
+            questions = await this.generateWithProvider(provider, prompt);
+        } catch (error) {
+            logger.error(`Batch ${currentBatch} failed:`, error);
+            if (!this.generator.showProviderError(provider, error)) {
+                showAlert(`Batch ${currentBatch} failed: ${error.message}`);
             }
-        );
+            return null;
+        }
 
         if (!questions || questions.length === 0) {
             showAlert(`Batch ${currentBatch} generated no questions`, 'warning');

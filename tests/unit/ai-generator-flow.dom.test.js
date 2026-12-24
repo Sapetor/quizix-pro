@@ -102,6 +102,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    byId('simple-error-ok')?.click();
     generator.cleanup();
     global.setTimeout.mockRestore();
     delete global.fetch;
@@ -265,5 +266,51 @@ describe('question count sent to the server', () => {
         byId('question-count').value = '50';
         await generate();
         expect(requests[0].body.numQuestions).toBe(50);
+    });
+});
+
+describe('provider errors', () => {
+    const popup = () => byId('simple-error-modal')?.textContent ?? '';
+
+    test.each([
+        ['ollama', 'Failed to connect to Ollama'],
+        ['openai', 'Failed to connect to OpenAI API'],
+        ['gemini', 'Failed to connect to Gemini API'],
+        ['claude', 'Failed to connect to Claude API']
+    ])('%s: the error of the server is shown', async (provider, error) => {
+        mockKeys[`api_key_${provider}`] = 'k';
+        byId('ai-provider').value = provider;
+        type('A text about volcanoes');
+        respond = () => reply(500, { error });
+        await generate();
+
+        expect(popup()).toContain(error);
+        expect(popup()).not.toContain('Cannot read properties');
+    });
+
+    test.each(['ollama', 'openai', 'gemini', 'claude'])('%s: a rate limit is shown and not retried', async (provider) => {
+        mockKeys[`api_key_${provider}`] = 'k';
+        byId('ai-provider').value = provider;
+        type('A text about volcanoes');
+        respond = () => reply(429, { error: 'Rate limit exceeded', messageKey: 'error_rate_limited' });
+        await generate();
+
+        expect(requests).toHaveLength(1);
+        expect(popup()).toContain('Rate limit exceeded');
+
+        // One popup, so closing it gives the page its scrolling back
+        byId('simple-error-ok').click();
+        expect(document.body.style.overflow).toBe('');
+    });
+
+    test('a spreadsheet batch shows the error of the server', async () => {
+        mockKeys.api_key_gemini = 'k';
+        byId('ai-provider').value = 'gemini';
+        await uploadSheet('first.xlsx', sheet('First', 12));
+        respond = () => reply(500, { error: 'Failed to connect to Gemini API' });
+        await generate();
+
+        expect(requests).toHaveLength(1);
+        expect(toastNotifications.error.mock.calls.flat().join()).toContain('Failed to connect to Gemini API');
     });
 });
