@@ -48,7 +48,9 @@ export class ConsensusManager {
      */
     reset() {
         this.enabled = false;
-        this.currentProposal = null;
+        this.resetForQuestion();
+        this._updateLockButton(false);
+        this._updateTeamScore(0);
         this._hideConsensusUI();
     }
 
@@ -301,6 +303,7 @@ export class ConsensusManager {
 
         // Update team score display
         this._updateTeamScore(data.totalTeamScore || teamPoints);
+        this._updateLockButton(false); // a second lock is refused
 
         // Show celebration or result feedback
         const feedbackClass = isCorrect ? 'consensus-correct' : 'consensus-incorrect';
