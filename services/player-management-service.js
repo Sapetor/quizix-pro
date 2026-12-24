@@ -965,8 +965,15 @@ class PlayerManagementService {
                 hostSessionId
             });
 
+            // Clears a mute-all left over from the old game (see handlePlayerJoin)
+            socket.emit('players-muted', { muted: !!newGame.playersMuted });
+
             migratedCount++;
         }
+
+        // The host emptied its list on game-created, and each player-joined above
+        // carried only the players moved so far.
+        this._broadcastPlayerList(newGame.pin, newGame, io);
 
         // Clear any pending roster broadcast + disconnect grace timers from old game
         this.clearPendingPlayerListBroadcast(oldGame.pin);
