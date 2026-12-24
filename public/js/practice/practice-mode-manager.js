@@ -225,13 +225,9 @@ export class PracticeModeManager {
         this._boundHandlers.powerUpResult = (data) => {
             logger.debug('[PracticeModeManager] Power-up result:', data);
             if (data.success) {
-                const powerUpManager = this.gameManager.getPowerUpManager();
                 if (data.type === 'fifty-fifty' && data.hiddenOptions) {
-                    // Apply 50-50 effect
-                    const question = this.gameSession.getCurrentQuestion();
-                    if (question) {
-                        powerUpManager?.applyFiftyFiftyToOptions(question.correctAnswer);
-                    }
+                    // Hide exactly the options the session chose, as in live games
+                    this.gameManager.getPowerUpManager()?.applyHiddenOptions(data.hiddenOptions);
                 } else if (data.type === 'extend-time' && data.extraSeconds) {
                     // Extend time
                     this.gameManager.timerManager?.extendTime(data.extraSeconds);
