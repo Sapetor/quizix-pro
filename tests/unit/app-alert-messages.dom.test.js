@@ -51,7 +51,7 @@ describe('image and results errors reach the user', () => {
 
     test('a failed upload', async () => {
         global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500, statusText: 'x' });
-        const input = fileInput(new File(['x'], 'a.png', { type: 'image/png' }));
+        const input = fileInput(new window.File(['x'], 'a.png', { type: 'image/png' }));
         await QuizGame.prototype.uploadImage.call({}, input);
         expect(shownToasts()).toEqual(['error: [image_upload_failed]']);
     });
