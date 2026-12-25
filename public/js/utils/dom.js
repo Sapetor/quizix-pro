@@ -325,9 +325,10 @@ export function escapeHtmlPreservingLatex(text) {
 
 /**
  * Format code blocks in text content
- * Converts markdown-style code blocks to HTML with proper escaping
+ * Converts markdown-style code blocks to HTML
  * Also handles basic newline preservation for regular text
- * @param {string} text - Text containing code blocks
+ * Does NOT escape: pass text through escapeHtmlPreservingLatex() first
+ * @param {string} text - Already escaped text containing code blocks
  * @returns {string} - Formatted text with HTML code blocks
  */
 export function formatCodeBlocks(text) {
@@ -344,7 +345,7 @@ export function formatCodeBlocks(text) {
         // Fix literal "\n" character sequences that might be injected by JSON strings/browser agents
         let cleanedCode = code.trim().replace(/\\n/g, '\n');
 
-        const html = `<pre><code class="language-${lang}">${escapeHtml(cleanedCode)}</code></pre>`;
+        const html = `<pre><code class="language-${lang}">${cleanedCode}</code></pre>`;
         codeBlocks.push(html);
         return `__CODE_BLOCK_${codeBlocks.length - 1}__`;
     });
@@ -352,22 +353,22 @@ export function formatCodeBlocks(text) {
     // Convert inline code (`code`)
     processedText = processedText.replace(/`([^`]+)`/g, (_, code) => {
         const cleanedCode = code.replace(/\\n/g, '\n');
-        const html = `<code>${escapeHtml(cleanedCode)}</code>`;
+        const html = `<code>${cleanedCode}</code>`;
         codeBlocks.push(html);
         return `__CODE_BLOCK_${codeBlocks.length - 1}__`;
     });
 
     // Bold: **text** → <strong>text</strong> (must run before italic)
-    processedText = processedText.replace(/\*\*(.+?)\*\*/g, (_, text) => `<strong>${escapeHtml(text)}</strong>`);
+    processedText = processedText.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     // Italic: *text* → <em>text</em> (lone asterisks, not part of **)
-    processedText = processedText.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, (_, text) => `<em>${escapeHtml(text)}</em>`);
+    processedText = processedText.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>');
 
     // Convert remaining standard newlines to <br> for regular text paragraph flow
     processedText = processedText.replace(/\n/g, '<br>');
 
-    // Restore the code blocks
+    // Restore the code blocks (as a function: "$&" in a replacement string is special)
     codeBlocks.forEach((html, index) => {
-        processedText = processedText.replace(`__CODE_BLOCK_${index}__`, html);
+        processedText = processedText.replace(`__CODE_BLOCK_${index}__`, () => html);
     });
 
     return processedText;

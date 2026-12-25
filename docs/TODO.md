@@ -35,9 +35,6 @@ code but not reproduced.
   `error_api_quota_exceeded` and `error_claude_api`.
 - [ ] **Excel rows whose correct answer matches no option** depend on the AI
   leaving the answer out. Removing them before sending would be safer.
-- [ ] **Code with `<`, `>` or `&`** in questions is escaped twice where
-  `formatCodeBlocks()` gets text that is already escaped (game and editor
-  preview), so players see `&lt;` (run on the function, not in a game).
 - [ ] **Empty 200 replies** from Ollama still give an unreadable error.
 - [ ] **50-50 after a reload** in the same question: the hidden options are
   visible again (read).

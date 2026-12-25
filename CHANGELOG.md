@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Earlier on this branch (commit fc2ff1c): SheetJS vendored, signup gated, manim and container hardening, `unsafe-inline` dropped from the CSP.
 
 ### Fixed
+- Code, bold and italic text in questions and options show `<`, `>`, `&` and quotes as typed, in games and in the editor preview. Before, they were escaped twice and players saw `&lt;`. Code with a `$` right before a quote or one of these characters is no longer garbled.
 - Formulas can no longer add page-covering styles, script links, classes or ids to the page: MathJax's `ui/safe` filter is on for all quiz content. Plain web links with `\href` still work.
 - AI generator preview: formulas in questions, options and explanations are typeset, also after an edit or a regeneration. Code keeps its dollar signs.
 - AI generation works with current models (2026-12-25):
