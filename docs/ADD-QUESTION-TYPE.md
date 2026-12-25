@@ -87,6 +87,7 @@ Add your question type definition with these methods:
     renderHostOptions: (data, container, helpers) => {
         // Render for host display
         // helpers = { escapeHtml, escapeHtmlPreservingLatex, formatCodeBlocks, translationManager, COLORS }
+        // formatCodeBlocks does not escape: formatCodeBlocks(escapeHtmlPreservingLatex(text))
     },
 
     renderPlayerOptions: (data, container, helpers) => {
