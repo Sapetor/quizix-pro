@@ -242,16 +242,8 @@ export class AIUIHelpers {
         const outputTokens = questionCount * 500;
         const totalTokens = inputTokens + outputTokens;
 
-        // Cost per 1M tokens (approximate, as of late 2024)
-        const costs = {
-            'ollama': { input: 0, output: 0, label: 'Free (local)' },
-            'openai': { input: 0.15, output: 0.60, label: 'GPT-4o-mini' }, // $0.15/1M input, $0.60/1M output
-            'claude': { input: 3.00, output: 15.00, label: 'Claude Sonnet' }, // $3/1M input, $15/1M output
-            'gemini': { input: 0.075, output: 0.30, label: 'Gemini Flash' } // $0.075/1M input, $0.30/1M output
-        };
-
-        const providerCost = costs[provider];
-        if (!providerCost) {
+        const models = aiProviderService.getProviderConfig(provider)?.models;
+        if (!models) {
             costPanel.classList.add('hidden');
             return;
         }
@@ -263,7 +255,9 @@ export class AIUIHelpers {
             costPanel.classList.remove('hidden');
             costPanel.classList.add('visible-flex');
         } else {
-            const estimatedCost = (inputTokens * providerCost.input / 1000000) + (outputTokens * providerCost.output / 1000000);
+            const chosen = dom.get(`${provider}-model`)?.value;
+            const [inputPrice, outputPrice] = (models.find(m => m.id === chosen) || models[0]).price;
+            const estimatedCost = (inputTokens * inputPrice + outputTokens * outputPrice) / 1000000;
             costValue.textContent = estimatedCost < 0.01 ? '<$0.01' : `~$${estimatedCost.toFixed(3)}`;
             tokensValue.textContent = `(~${this.formatTokenCount(totalTokens)} tokens)`;
             costPanel.classList.remove('hidden');

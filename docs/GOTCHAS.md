@@ -48,7 +48,9 @@ Hard-won lessons from debugging Quizix Pro. Consult this when working on the rel
 
 ## AI Integration
 
-18. **Gemini thinking models return multiple `parts`** — Gemini 2.5+/3.x responses have `parts[0]` as the thinking/reasoning text (with `thought: true`) and the actual output in a later part. Always iterate parts in reverse to find the last non-thought part. Never hardcode `parts[0]`. Also: Gemini 3 uses `thinkingLevel` (string), Gemini 2.5 uses `thinkingBudget` (int) — they cannot be mixed.
+18. **Gemini thinking models return multiple `parts`** — Gemini 2.5+/3.x responses have `parts[0]` as the thinking/reasoning text (with `thought: true`) and the actual output in a later part. Always iterate parts in reverse to find the last non-thought part. Never hardcode `parts[0]`. Claude does the same: `content[0]` can be a `thinking` block, so take the block that has `text`. Also: Gemini 3 uses `thinkingLevel` (string), Gemini 2.5 uses `thinkingBudget` (int) — they cannot be mixed.
+
+18b. **Request parameters expire with the models** — Claude models from 4.6 on answer 400 to a prefilled assistant turn, OpenAI reasoning models can refuse `max_tokens` and `temperature`, and local models ignore `/no_think` in the prompt (Ollama's `think: false` works). When a model is replaced, check the provider's docs for the request too, not only the id. The model lists are in `public/js/ai/ai-provider-service.js`; `DEFAULT_MODELS` in `routes/ai-generation.js` has to match their first entries.
 
 ## Mobile Gating
 

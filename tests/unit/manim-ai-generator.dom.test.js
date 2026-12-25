@@ -41,3 +41,23 @@ test.each(['openai', 'claude', 'gemini'])('%s without a stored key leaves the de
 
     expect(sent().body).not.toHaveProperty('apiKey');
 });
+
+test('a saved cloud model that is no longer offered is replaced by the default', () => {
+    manimAIGenerator.setProvider('claude');
+    manimAIGenerator.setModel('claude-sonnet-4-5');
+    expect(manimAIGenerator.getModel()).toBe('claude-haiku-5-5');
+
+    manimAIGenerator.setModel('claude-opus-5-6');
+    expect(manimAIGenerator.getModel()).toBe('claude-opus-5-6');
+});
+
+test('ollama runs the saved model with thinking off', async () => {
+    global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ response: CODE }) }));
+    manimAIGenerator.setProvider('ollama');
+    manimAIGenerator.setModel('gemma4:12b');
+
+    await expect(manimAIGenerator.generateCode('a circle', CONTEXT)).resolves.toBe(CODE);
+
+    expect(sent().body).toMatchObject({ model: 'gemma4:12b', think: false });
+    expect(sent().body.prompt).not.toContain('/no_think');
+});

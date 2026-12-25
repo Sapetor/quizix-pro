@@ -180,7 +180,7 @@ const claudeGenerateSchema = z.object({
     prompt: z.string().min(10, 'Prompt must be at least 10 characters'),
     apiKey: z.string().optional(),
     numQuestions: z.number().int().min(1).max(50).optional().default(5),
-    model: modelIdSchema.optional().default('claude-sonnet-4-5'),
+    model: modelIdSchema.optional(),
     contentFlags: contentFlagsSchema
 });
 
@@ -188,14 +188,14 @@ const geminiGenerateSchema = z.object({
     prompt: z.string().min(10, 'Prompt must be at least 10 characters'),
     apiKey: z.string().optional(),
     numQuestions: z.number().int().min(1).max(50).optional().default(5),
-    model: modelIdSchema.optional().default('gemini-2.5-flash'),
+    model: modelIdSchema.optional(),
     contentFlags: contentFlagsSchema
 });
 
 const openaiGenerateSchema = z.object({
     prompt: z.string().min(10, 'Prompt must be at least 10 characters'),
     apiKey: z.string().optional(),
-    model: modelIdSchema.optional().default('gpt-4o-mini'),
+    model: modelIdSchema.optional(),
     contentFlags: contentFlagsSchema
 });
 

@@ -63,7 +63,9 @@ function questionsFor(body) {
 const reply = (status, body) => ({
     ok: status < 400, status, statusText: '', json: async () => body, text: async () => JSON.stringify(body)
 });
-const claudeReply = (body) => reply(200, { content: [{ text: JSON.stringify(questionsFor(body)) }] });
+const claudeReply = (body) => reply(200, { content: [
+    { type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(questionsFor(body)) }
+] });
 
 let generator, quizManager, requests, respond;
 
@@ -71,6 +73,7 @@ beforeEach(() => {
     document.body.innerHTML = `
         <div id="ai-generator-modal"></div>
         <select id="ai-provider"><option>claude</option><option>gemini</option><option>openai</option><option>ollama</option></select>
+        <select id="claude-model"></select><select id="gemini-model"></select><select id="ollama-model"></select>
         <textarea id="source-content"></textarea>
         <input type="file" id="content-file">
         <input id="source-url"><button id="fetch-url-btn"></button>
@@ -362,8 +365,79 @@ test('OpenAI questions are requested through the server', async () => {
     await generate();
 
     expect(requests[0].url).toBe('http://localhost/api/openai/generate');
-    expect(openaiGenerateSchema.parse(requests[0].body)).toMatchObject({ apiKey: 'sk-browser', model: 'gpt-4o-mini' });
+    expect(openaiGenerateSchema.parse(requests[0].body)).toMatchObject({ apiKey: 'sk-browser', model: 'gpt-6-luna' });
     expect(quizManager.added).toEqual(['typed']);
+});
+
+test.each([
+    ['claude', ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6']],
+    ['gemini', ['gemini-3.5-flash-lite', 'gemini-3.8-flash']]
+])('%s: the menu offers the current models and the chosen one is requested', async (provider, ids) => {
+    mockKeys.api_key_gemini = 'k';
+    byId('ai-provider').value = provider;
+    const menu = byId(`${provider}-model`);
+    expect([...menu.options].map(o => o.value)).toEqual(ids);
+
+    menu.value = ids[1];
+    type('A text about volcanoes');
+    await generate();
+    expect(requests[0].body.model).toBe(ids[1]);
+});
+
+test('claude: a refusal is shown as such', async () => {
+    type('A text about volcanoes');
+    respond = () => reply(200, { stop_reason: 'refusal', content: [] });
+    await generate();
+
+    expect(byId('simple-error-modal').textContent).toContain('declined');
+});
+
+describe('ollama', () => {
+    const ollamaReply = (body) => reply(200, { response: JSON.stringify(questionsFor(body)) });
+
+    beforeEach(() => {
+        byId('ai-provider').value = 'ollama';
+        respond = (_url, body) => ollamaReply(body);
+    });
+
+    test('thinking is off and the output is limited to the chosen question types', async () => {
+        type('A text about volcanoes');
+        await generate();
+
+        const { think, format, prompt, options } = requests[0].body;
+        expect(think).toBe(false);
+        expect(prompt).not.toContain('/no_think');
+        expect(format).toMatchObject({ type: 'array', minItems: 1, maxItems: 1 });
+        expect(format.items.anyOf.map(s => s.properties.type.const)).toEqual(['multiple-choice']);
+        expect(options.num_ctx).toBe(16384);
+        expect(quizManager.added).toEqual(['typed']);
+    });
+
+    test('long content gets a larger context', async () => {
+        type('A text about volcanoes. '.repeat(1000));
+        await generate();
+
+        expect(requests[0].body.options.num_ctx).toBe(32768);
+    });
+
+    test('a spreadsheet is copied without a fixed format', async () => {
+        await uploadSheet('first.xlsx', sheet('First', 2));
+        byId('question-count').value = '2';
+        await generate();
+
+        expect(requests[0].body.think).toBe(false);
+        expect(requests[0].body).not.toHaveProperty('format');
+        expect(quizManager.added).toEqual(names('First', 2));
+    });
+
+    test('reasoning text is not offered as questions', async () => {
+        type('A text about volcanoes');
+        respond = () => reply(200, { response: 'Thinking: Question 1 needs options, the correct one is a detail.' });
+        await generate();
+
+        expect(quizManager.added).toEqual([]);
+        expect(byId('simple-error-modal').textContent).toContain('Generation Failed');
+    });
 });
 
 describe('no key in the browser', () => {
@@ -437,7 +511,7 @@ describe('no key in the browser', () => {
 
     test('regenerating one Claude question sends no empty key either', async () => {
         type('A text about volcanoes');
-        await generator.questionPreview.regenerateWithClaude('Generate exactly ONE question', 'multiple-choice').catch(() => {});
+        await generator.questionPreview.regenerateWithProvider('claude', 'Generate exactly ONE question', 'multiple-choice').catch(() => {});
 
         expect(requests[0].body).not.toHaveProperty('apiKey');
     });

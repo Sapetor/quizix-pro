@@ -31,7 +31,8 @@ import {
     buildRetryPrompt,
     buildExcelConversionPrompt,
     buildFormattingInstructions,
-    buildBloomInstructions
+    buildBloomInstructions,
+    buildQuestionFormat
 } from './prompts.js';
 
 // Import extracted services
@@ -53,6 +54,7 @@ export class AIQuestionGenerator {
         this.eventHandlers = {};
         this.batchInfo = null;
         this.requestedQuestionCount = 1;
+        this.requestedTypes = null; // null: spreadsheet questions, copied as they are
         this.detectedQuestionCount = null;
 
         // Dependency injection properties
@@ -135,6 +137,8 @@ export class AIQuestionGenerator {
                 setItem('ollama_selected_model', e.target.value);
             }
         };
+        this.eventHandlers.cloudModelChange = () =>
+            this.uiHelpers.updateCostEstimation(dom.get('source-content')?.value);
         this.eventHandlers.fileChange = (e) => this.uiHelpers.handleFileUpload(e.target.files[0]);
         this.eventHandlers.contentInput = (e) => {
             if (this.batchInfo) {
@@ -180,6 +184,13 @@ export class AIQuestionGenerator {
         const modelSelect = dom.get('ollama-model');
         if (modelSelect) {
             modelSelect.addEventListener('change', this.eventHandlers.modelChange);
+        }
+
+        for (const provider of ['claude', 'gemini']) {
+            const { models } = aiProviderService.getProviderConfig(provider);
+            const select = dom.get(`${provider}-model`);
+            select?.replaceChildren(...models.map(({ id, name }) => new window.Option(name, id)));
+            select?.addEventListener('change', this.eventHandlers.cloudModelChange);
         }
 
         this.eventHandlers.ollamaSaveConfig = () => this.uiHelpers.saveOllamaConfig();
@@ -248,6 +259,9 @@ export class AIQuestionGenerator {
         }
         if (modelSelect && this.eventHandlers.modelChange) {
             modelSelect.removeEventListener('change', this.eventHandlers.modelChange);
+        }
+        for (const id of ['claude-model', 'gemini-model']) {
+            dom.get(id)?.removeEventListener('change', this.eventHandlers.cloudModelChange);
         }
         const ollamaSaveBtn = document.getElementById('ollama-save-config');
         if (ollamaSaveBtn && this.eventHandlers.ollamaSaveConfig) {
@@ -499,9 +513,11 @@ export class AIQuestionGenerator {
         }
 
         if (content.includes('# Quiz Questions from Excel File:') && content.includes('INSTRUCTIONS FOR AI:')) {
+            this.requestedTypes = null;
             return this.buildExcelConversionPrompt(content);
         }
 
+        this.requestedTypes = selectedTypes;
         const contentInfo = this.uiHelpers.detectContentType(content);
         this.lastContentInfo = contentInfo;
         const cognitiveLevel = dom.get('cognitive-level')?.value || 'mixed';
@@ -542,7 +558,11 @@ export class AIQuestionGenerator {
 
     // Provider generation methods
     async generateWithOllama(prompt) {
-        const rawResponse = await aiProviderService.generateWithOllama(prompt);
+        const rawResponse = await aiProviderService.generateWithOllama(prompt, {
+            format: this.requestedTypes
+                ? buildQuestionFormat(this.requestedTypes, this.requestedQuestionCount || 1)
+                : undefined
+        });
         return this.parseAIResponse(rawResponse);
     }
 
@@ -561,7 +581,7 @@ export class AIQuestionGenerator {
         logger.debug('generateWithClaude called');
 
         const modelSelect = dom.get('claude-model');
-        const selectedModel = modelSelect?.value || 'claude-sonnet-4-5';
+        const selectedModel = modelSelect?.value;
 
         const rawResponse = await aiProviderService.generateWithClaude(prompt, {
             model: selectedModel,
@@ -580,7 +600,7 @@ export class AIQuestionGenerator {
         logger.debug('generateWithGemini called');
 
         const modelSelect = dom.get('gemini-model');
-        const selectedModel = modelSelect?.value || 'gemini-2.5-flash';
+        const selectedModel = modelSelect?.value;
 
         const rawResponse = await aiProviderService.generateWithGemini(prompt, {
             model: selectedModel,

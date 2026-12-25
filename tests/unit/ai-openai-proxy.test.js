@@ -157,7 +157,7 @@ test('a key that is no valid header value is not repeated in the log or the resp
 });
 
 describe('POST /api/ai/complete with OpenAI', () => {
-    const BODY = { provider: 'openai', prompt: 'p', system: 's', model: 'gpt-4o-mini' };
+    const BODY = { provider: 'openai', prompt: 'p', system: 's', model: 'gpt-6-luna' };
 
     test('returns the text of the first choice', async () => {
         global.fetch.mockResolvedValue({
@@ -169,7 +169,7 @@ describe('POST /api/ai/complete with OpenAI', () => {
         expect(upstream()).toMatchObject({
             url: OPENAI_URL,
             headers: { Authorization: 'Bearer sk-client' },
-            body: { model: 'gpt-4o-mini', max_tokens: 4096, messages: [{ role: 'system', content: 's' }, { role: 'user', content: 'p' }] }
+            body: { model: 'gpt-6-luna', max_completion_tokens: 4096, messages: [{ role: 'system', content: 's' }, { role: 'user', content: 'p' }] }
         });
     });
 

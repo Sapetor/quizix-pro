@@ -81,8 +81,59 @@ const BLOOM_DESCRIPTIONS = {
 };
 
 // ============================================================================
+// Output Format
+// ============================================================================
+
+const TEXT = { type: 'string' };
+const textList = (minItems, maxItems) => ({ type: 'array', items: TEXT, minItems, maxItems });
+
+/** Answer fields of each question type; the option limits are those of the save schema */
+const ANSWER_FIELDS = {
+    'multiple-choice': [{ options: textList(4, 6) }, { correctAnswer: { type: 'integer' } }],
+    'true-false': [{ options: textList(2, 2) }, { correctAnswer: { type: 'string', enum: ['true', 'false'] } }],
+    'multiple-correct': [{ options: textList(4, 6) }, { correctAnswers: { type: 'array', items: { type: 'integer' }, minItems: 1 } }],
+    'numeric': [{}, { correctAnswer: { type: 'number' }, tolerance: { type: 'number' } }],
+    // No order indices: the prompt asks for the options in the correct order
+    'ordering': [{ options: textList(3, 8) }, {}]
+};
+
+/**
+ * JSON schema for a list of questions, for models that can be held to one
+ * @param {string[]} types - Question types to allow
+ * @param {number} count - Number of questions
+ * @returns {Object} JSON schema
+ */
+export function buildQuestionFormat(types, count) {
+    const anyOf = types.map(type => {
+        const [options, answer] = ANSWER_FIELDS[type];
+        // Models write the fields in this order: the explanation first gives better answers
+        const properties = {
+            type: { type: 'string', const: type },
+            question: TEXT,
+            ...options,
+            explanation: TEXT,
+            ...answer,
+            timeLimit: { type: 'integer' },
+            difficulty: { type: 'string', enum: ['easy', 'medium', 'hard'] },
+            concepts: textList(1, 3)
+        };
+        return { type: 'object', properties, required: Object.keys(properties) };
+    });
+    return { type: 'array', minItems: count, maxItems: count, items: { anyOf } };
+}
+
+// ============================================================================
 // Prompt Building Functions
 // ============================================================================
+
+/**
+ * Instruction to write in the language of the app, whatever the content's language
+ * @returns {string} Instruction for the prompt
+ */
+function buildLanguageInstruction() {
+    const language = LANGUAGE_NAMES[translationManager.getCurrentLanguage()] || 'English';
+    return `LANGUAGE: Write all questions, options and explanations in ${language}, even if the content is in another language. Keep the JSON keys, "type", "difficulty" and "True"/"False" in English.`;
+}
 
 /**
  * Build a prompt for regenerating a single question
@@ -103,7 +154,10 @@ ${TYPE_EXAMPLES[type] || TYPE_EXAMPLES['multiple-choice']}
 RULES:
 1. Output ONLY the JSON object - start with { and end with }
 2. Base the question on the content provided
-3. Include all required fields: question, type, options (if applicable), correctAnswer/correctAnswers, timeLimit, explanation, difficulty`;
+3. Include all required fields: question, type, options (if applicable), correctAnswer/correctAnswers, timeLimit, explanation, difficulty
+4. For ordering, list the options in the correct order, without numbers or letters in front
+
+${buildLanguageInstruction()}`;
 }
 
 /**
@@ -175,7 +229,7 @@ ${langHint}
 `;
     }
 
-    // Add explanation and wrong answer feedback instructions
+    // Add explanation instructions
     instructions += `
 TEXT FORMATTING:
 - For math/science content, ALWAYS use LaTeX ($...$) instead of markdown bold/italic
@@ -183,12 +237,9 @@ TEXT FORMATTING:
 - Use *italic* sparingly for definitions or foreign terms
 - Do NOT use markdown headers (#), lists (-), or links in question text
 
-QUESTION QUALITY & FEEDBACK:
+QUESTION QUALITY:
 - Add an "explanation" field with a BRIEF explanation (1-2 sentences max) of why the correct answer is right
 - Add a "difficulty" field with value "easy", "medium", or "hard" based on content complexity
-- Add an "optionFeedback" array with SHORT feedback (max 15 words each) for wrong answers explaining WHY incorrect
-- For multiple-choice: optionFeedback should have feedback for indices that are NOT the correct answer
-- Example: "optionFeedback": [{"index": 1, "feedback": "Incorrect - this describes X not Y"}, {"index": 2, "feedback": "Common misconception"}]
 - Keep ALL text concise to ensure complete JSON output
 - Ensure questions test understanding, not just memorization
 `;
@@ -237,7 +288,7 @@ function buildStructureExamples(selectedTypes, contentInfo) {
     }
 
     if (selectedTypes.includes('ordering')) {
-        structureExamples.push('{"question": "Arrange the following steps in the correct order:", "type": "ordering", "options": ["Step A", "Step B", "Step C", "Step D"], "correctOrder": [0, 1, 2, 3], "timeLimit": 40, "explanation": "The correct sequence is Step A, Step B, Step C, Step D", "difficulty": "medium"}');
+        structureExamples.push('{"question": "Arrange the stages of a tree\'s life in the correct order:", "type": "ordering", "options": ["Seed", "Sprout", "Young tree", "Adult tree"], "timeLimit": 40, "explanation": "A seed sprouts, grows into a young tree and then matures.", "difficulty": "medium"}');
     }
 
     return structureExamples;
@@ -285,7 +336,7 @@ export function buildMainPrompt(params) {
         typeDescription += '\n- Some questions should have numeric answers';
     }
     if (selectedTypes.includes('ordering')) {
-        typeDescription += '\n- Some questions should ask to arrange items in correct order. IMPORTANT: give "correctOrder" as the option indices in correct sequence, e.g. [2, 0, 1] means the item at index 2 comes first.';
+        typeDescription += '\n- Some questions should ask to arrange items in correct order. IMPORTANT: list the options in the correct order, first to last, without numbers or letters in front. The app shuffles them for the players.';
     }
 
     // Build structure examples
@@ -313,21 +364,21 @@ STRICT RULES:
 1. Output ONLY the JSON array - start with [ and end with ]
 2. Generate ALL ${questionCount} questions - do not stop early
 3. All questions in ${targetLanguage} language
-4. Each question MUST have: question, type, options (except numeric), correctAnswer/correctAnswers, timeLimit, explanation, difficulty, concepts
+4. Each question MUST have: question, type, options (except numeric), correctAnswer/correctAnswers (except ordering), timeLimit, explanation, difficulty, concepts
 5. concepts: Array of 1-3 short topic/skill tags this question tests (e.g., ["algebra", "equations"] or ["photosynthesis", "biology"])
 6. JSON structures by type:
    - multiple-choice: "correctAnswer": 0-3 (integer index), "options": [4 items]
    - true-false: "options": ["True", "False"], "correctAnswer": "true" or "false" (string)
    - multiple-correct: "correctAnswers": [0, 2, 3] (array of indices), "options": [array]
    - numeric: "correctAnswer": number, "tolerance": number, NO options field
-   - ordering: "options": [items], "correctOrder": [indices for correct sequence]
+   - ordering: "options": [items in the correct order]
 7. Escape special characters in strings (quotes, backslashes, newlines)
 8. No trailing commas in JSON
 9. Complete EVERY question object before starting the next
 
 ${isFormattingExistingQuestions ? 'PRESERVE original question text and answers.' : 'Base questions on the provided content.'}
 
-IMPORTANT: You MUST output all ${questionCount} complete questions. Do not truncate or stop early.`;
+IMPORTANT: You MUST output all ${questionCount} complete questions. Do not truncate or stop early.${isFormattingExistingQuestions ? '' : `\n\n${buildLanguageInstruction()}`}`;
 }
 
 /**
@@ -432,5 +483,5 @@ OLLAMA SPECIFIC REQUIREMENTS:
 - If you cannot think of 4 good options, create plausible distractors related to the content
 - Example: "options": ["Correct answer", "Related but wrong", "Plausible distractor", "Another distractor"]
 
-Please respond with only valid JSON. Do not include explanations or additional text. /no_think`;
+Please respond with only valid JSON. Do not include additional text.`;
 }

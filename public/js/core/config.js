@@ -301,11 +301,8 @@ export const AI = {
     DEFAULT_QUESTION_COUNT: 1,
     DEFAULT_TEMPERATURE: 0.7,
 
-    // Models (Ollama calls are proxied through the server via /api/ollama/* routes)
+    // Cloud models are listed in ai/ai-provider-service.js (Ollama calls are proxied through the server via /api/ollama/* routes)
     OLLAMA_DEFAULT_MODEL: 'llama3.2:latest',
-    OPENAI_MODEL: 'gpt-4o-mini',
-    GEMINI_MODEL: 'gemini-2.5-flash',
-    GEMINI_MAX_TOKENS: 4096,
 
     // Content detection patterns - enhanced for smart formatting
     // Multi-language support: EN, ES, FR, DE, IT, PT, PL, JA, ZH keywords

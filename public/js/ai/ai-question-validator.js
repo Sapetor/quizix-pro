@@ -66,6 +66,12 @@ export class AIQuestionValidator {
                 throw new Error('Code models like CodeLlama are designed for code generation, not quiz creation. Please use a general model like llama3.2 instead.');
             }
 
+            // A single question: its "options" list must not be taken for the question list
+            const unfenced = cleanText.replace(/^```(?:json)?\s*|\s*```$/g, '');
+            if (unfenced.startsWith('{') && unfenced.endsWith('}')) {
+                cleanText = `[${unfenced}]`;
+            }
+
             // Extract JSON from markdown code blocks
             const jsonMatch = cleanText.match(/```(?:json)?\s*(\[[\s\S]*?\])\s*```/);
             if (jsonMatch) {
@@ -306,32 +312,29 @@ export class AIQuestionValidator {
         const matches = [...responseText.matchAll(questionPattern)];
 
         if (matches.length > 0) {
-            const questions = matches.map(match => {
+            const questions = matches.flatMap(match => {
                 const question = match[1].trim();
                 const optionsText = match[2].trim();
                 const answerText = match[3].trim();
 
                 // Extract options (A, B, C, D format)
-                const optionMatches = optionsText.match(/[A-D][.)]\s*([^A-D]+)/gi) || [];
-                const options = optionMatches.map(opt => opt.replace(/^[A-D][.)]\s*/i, '').trim());
+                const options = optionsText.split(/\b[A-D][.)]\s*/i).slice(1).map(opt => opt.trim());
 
-                // Determine correct answer
-                let correctAnswer = 0;
-                const answerMatch = answerText.match(/[A-D]/i);
-                if (answerMatch) {
-                    correctAnswer = answerMatch[0].toUpperCase().charCodeAt(0) - 65;
-                }
+                // Without its options and answer letter it is some other text, such as a model's reasoning
+                const answerMatch = answerText.match(/^\W*([A-D])\b/i);
+                if (options.length < 2 || !answerMatch) return [];
+                const correctAnswer = answerMatch[1].toUpperCase().charCodeAt(0) - 65;
 
                 return {
                     question: question,
                     type: 'multiple_choice',
-                    options: options.length >= 2 ? options : ['Option A', 'Option B', 'Option C', 'Option D'],
+                    options,
                     correctAnswer: correctAnswer,
                     difficulty: 'medium'
                 };
             });
 
-            return questions.slice(0, this.requestedQuestionCount);
+            if (questions.length > 0) return questions.slice(0, this.requestedQuestionCount);
         }
 
         throw new Error('Could not extract questions from AI response');
@@ -369,6 +372,11 @@ export class AIQuestionValidator {
                 // Ensure options is an array
                 if (!Array.isArray(question.options)) {
                     issues.push('missing or invalid "options" array');
+                    break;
+                }
+
+                if (question.options.length > 0 && question.options.every(opt => /^option [a-z0-9]$/i.test(opt))) {
+                    issues.push('options are the placeholders of the prompt example');
                     break;
                 }
 
@@ -603,7 +611,12 @@ export class AIQuestionValidator {
         const fix = (text) => {
             if (!text || typeof text !== 'string') return text;
             // \\commandname → \commandname (2+ letters = LaTeX command, not row separator)
-            return text.replace(/\\\\([a-zA-Z]{2,})/g, '\\$1');
+            text = text.replace(/\\\\([a-zA-Z]{2,})/g, '\\$1');
+            // In a formula, "\tau" that JSON decoded as a tab and "au" → \tau
+            return text.replace(/\$[^$]+\$/g, formula => formula
+                .replace(/[\b\f\r](?=[a-zA-Z])/g, char => ({ '\b': '\\b', '\f': '\\f', '\r': '\\r' })[char])
+                .replace(/\t(?=(?:au|heta|imes|anh?|o|ext(?:bf|it|rm)?|frac|ilde|op|riangle|herefore)(?![a-zA-Z]))/g, '\\t')
+                .replace(/\n(?=(?:u|eq|abla|otin|mid)(?![a-zA-Z]))/g, '\\n'));
         };
 
         if (question.question) question.question = fix(question.question);

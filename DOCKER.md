@@ -39,7 +39,7 @@ This guide provides instructions for deploying Quizix Pro in a Docker container 
 
    # AI Integration (optional - for server-side API key)
    CLAUDE_API_KEY=sk-ant-xxxxx
-   CLAUDE_MODEL=claude-sonnet-4-5
+   CLAUDE_MODEL=claude-haiku-5-5
    ```
 
    `.env.example` is the complete annotated list of variables the server

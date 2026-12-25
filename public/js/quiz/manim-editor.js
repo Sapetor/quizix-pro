@@ -412,6 +412,10 @@ export class ManimEditor {
                     if (m.id === currentModel) opt.selected = true;
                     modelSelect.appendChild(opt);
                 });
+                // The menu shows its first model when the saved one is not installed
+                if (modelSelect.value !== currentModel && manimAIGenerator.getProvider() === provider) {
+                    manimAIGenerator.setModel(modelSelect.value);
+                }
             }
         }
     }

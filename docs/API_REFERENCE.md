@@ -523,26 +523,26 @@ Generate quiz questions using Claude AI.
   "prompt": "Generate 5 questions about...",
   "apiKey": "optional-client-key",
   "numQuestions": 5,
-  "model": "claude-sonnet-4-5",
+  "model": "claude-haiku-5-5",
   "contentFlags": { "needsLatex": false, "needsCodeBlocks": false, "language": null }
 }
 ```
 
 `prompt` must be at least 10 characters, `numQuestions` 1 to 50 (default 5), `model` matches `^[A-Za-z0-9._-]+$`. `contentFlags` selects which formatting rules go into the system prompt; when omitted, all rules are included.
 
-**Response:** the Anthropic Messages API response body, unchanged. The request prefills the assistant turn with `[`, so the returned text continues a JSON array.
+**Response:** the Anthropic Messages API response body, unchanged. `content` can start with a `thinking` block; the questions are in the `text` block.
 
 #### POST /api/gemini/generate
 Generate quiz questions using Gemini.
 
-**Request Body:** same fields as the Claude route; `model` defaults to `gemini-2.5-flash` (or `GEMINI_MODEL`).
+**Request Body:** same fields as the Claude route; `model` defaults to `gemini-3.5-flash-lite` (or `GEMINI_MODEL`).
 
 **Response:** the Gemini `generateContent` response body, with an added `_finishReason` field (for example `"MAX_TOKENS"` when the output was truncated). Gemini 402 and 403 map to `error_api_quota_exceeded` and `error_api_forbidden`.
 
 #### POST /api/openai/generate
 Generate quiz questions using OpenAI.
 
-**Request Body:** `prompt`, `apiKey`, `model` and `contentFlags` as in the Claude route; `model` defaults to `gpt-4o-mini`.
+**Request Body:** `prompt`, `apiKey`, `model` and `contentFlags` as in the Claude route; `model` defaults to `gpt-6-luna`.
 
 **Response:** the OpenAI Chat Completions response body, unchanged. OpenAI 402 and 403 map to `error_api_quota_exceeded` and `error_api_forbidden`.
 
@@ -612,7 +612,7 @@ List available Ollama models. Returns `{ "models": [] }` when Ollama is disabled
 #### POST /api/ollama/generate
 Proxy a generation request to Ollama's `/api/generate`.
 
-**Request Body:** `{ "model": "llama3", "prompt": "...", "stream": false, "options": {} }`. `model` and `prompt` are required (`400`).
+**Request Body:** `{ "model": "llama3", "prompt": "...", "stream": false, "think": false, "format": {}, "options": {} }`. `model` and `prompt` are required (`400`). `think` and `format` (a JSON schema for the reply) are passed on to Ollama.
 
 Returns `503` (`error_ollama_disabled`) when Ollama is disabled and `401` (`error_auth_required`) for an anonymous client that is not on the LAN. Otherwise every request is rate limited per client IP to 20 per minute, on a counter separate from the Claude, Gemini and OpenAI routes. No API key is involved. **Response:** Ollama's response body.
 

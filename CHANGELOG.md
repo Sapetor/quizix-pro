@@ -50,6 +50,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Earlier on this branch (commit fc2ff1c): SheetJS vendored, signup gated, manim and container hardening, `unsafe-inline` dropped from the CSP.
 
 ### Fixed
+- AI generation works with current models (2026-12-25):
+  - Ollama: thinking is turned off with `think: false`, because models ignore `/no_think` in the prompt and ran into the 120-second limit. The reply is held to a JSON schema of the chosen question types, and the context is 16k tokens (32k for long content).
+  - Claude: the request no longer prefills the reply, which current models refuse, and the text is read from behind a thinking block. Refusals get their own message.
+  - Models: `claude-haiku-5-5`, `gemini-3.5-flash-lite` and `gpt-6-luna` are the defaults; retired models are gone from the menus. One list feeds the menus, the cost estimate and the Manim generator. A saved Manim model that is no longer offered is replaced. `CLAUDE_MODEL` and `GEMINI_MODEL` now apply to requests without a model. Tested with mocked provider responses.
+  - Text that is not a question, such as a model's reasoning, no longer becomes questions with the options "Option A" to "Option D".
+  - LaTeX commands such as `\tau` are kept when JSON decoding turned their start into a tab or another control character.
+  - Prompts ask for the language of the app at the end, ask for ordering items in the correct order instead of indices, and no longer ask for `optionFeedback`, which nothing used.
 - Bug hunt of 2026-12-24 (27 findings; every fix has a test that failed before it, and each fix branch was reviewed by a second agent):
   - Editor: after deleting a question, adding or duplicating another one could change the correct answer of an existing multiple-choice question to A. Radio group names are now never reused.
   - Editor: the autosaved draft is offered again when the host editor opens empty. Cancel deletes the draft.

@@ -12,45 +12,44 @@ import { getItem } from '../utils/storage-utils.js';
 import { buildOllamaEnhancedPrompt } from './prompts.js';
 
 /**
- * Provider configurations with their endpoints and models
+ * Provider configurations with their models. The first model is the default.
+ * `price`: US dollars per million input and output tokens.
  */
 const PROVIDERS = {
     ollama: {
         name: 'Ollama (Local)',
         apiKey: false,
-        endpoint: 'api/ollama/generate',
         models: ['llama3.2:latest', 'codellama:13b-instruct', 'codellama:7b-instruct', 'codellama:7b-code']
     },
     openai: {
         name: 'OpenAI',
         apiKey: true,
-        endpoint: 'api/openai/generate',
-        models: [AI.OPENAI_MODEL, 'gpt-4']
+        models: [
+            { id: 'gpt-6-luna', name: 'GPT-6 Luna (Recommended)', price: [0.10, 0.50] },
+            { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra', price: [1, 5] }
+        ]
     },
     claude: {
         name: 'Anthropic Claude',
         apiKey: true,
-        endpoint: 'https://api.anthropic.com/v1/messages',
         models: [
-            { id: 'claude-sonnet-4-5', name: 'Claude Sonnet 4.5 (Recommended)' },
-            { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5 (Fast & Cheap)' },
-            { id: 'claude-opus-4-5', name: 'Claude Opus 4.5 (Most Capable)' },
-            { id: 'claude-sonnet-4-0', name: 'Claude Sonnet 4 (Legacy)' }
+            { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5 (Recommended)', price: [0.10, 0.50] },
+            { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', price: [2, 10] },
+            { id: 'claude-opus-5-6', name: 'Claude Opus 5.6 (Most Capable)', price: [4, 20] }
         ]
     },
     gemini: {
         name: 'Google Gemini',
         apiKey: true,
-        endpoint: 'https://generativelanguage.googleapis.com/v1beta/models',
         models: [
-            { id: AI.GEMINI_MODEL, name: 'Gemini 2.5 Flash (Recommended)' },
-            { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro (Most Capable)' },
-            { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash Lite (Fast & Cheap)' },
-            { id: 'gemini-3-flash-preview', name: 'Gemini 3 Flash (Preview - Latest)' },
-            { id: 'gemini-3-pro-preview', name: 'Gemini 3 Pro (Preview - Most Advanced)' }
+            { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite (Recommended)', price: [0.30, 2.50] },
+            { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', price: [1.50, 7.50] }
         ]
     }
 };
+
+/** Most tokens an Ollama reply may take */
+const OLLAMA_MAX_OUTPUT = 8192;
 
 const keyErrorMessages = (name) => ({
     401: `Invalid ${name} API key. Please check your credentials.`,
@@ -119,6 +118,15 @@ export class AIProviderService {
     }
 
     /**
+     * Get the model a cloud provider uses when none is chosen
+     * @param {string} provider - Provider key
+     * @returns {string} Model id
+     */
+    getDefaultModel(provider) {
+        return this.providers[provider].models[0].id;
+    }
+
+    /**
      * Check if provider requires an API key
      * @param {string} provider - Provider name
      * @returns {boolean} True if API key required
@@ -162,6 +170,7 @@ export class AIProviderService {
      * Generate with Ollama (local)
      * @param {string} prompt - The prompt
      * @param {Object} options - Options
+     * @param {Object} [options.format] - JSON schema the reply has to follow
      * @returns {Promise<string>} Response text
      */
     async generateWithOllama(prompt, options = {}) {
@@ -180,11 +189,15 @@ export class AIProviderService {
                 model: model,
                 prompt: enhancedPrompt,
                 stream: false,
+                think: false, // thinking can take longer than the server waits
+                format: options.format,
                 options: {
                     temperature: AI.DEFAULT_TEMPERATURE,
                     seed: randomSeed,
-                    num_predict: 32768,
-                    num_ctx: 32768
+                    num_predict: OLLAMA_MAX_OUTPUT,
+                    // A larger context takes graphics memory from the model.
+                    // Two characters per token leaves room for formulas and accents.
+                    num_ctx: enhancedPrompt.length / 2 + OLLAMA_MAX_OUTPUT > 16384 ? 32768 : 16384
                 }
             })
         });
@@ -199,9 +212,6 @@ export class AIProviderService {
 
         if (data.done_reason === 'length') {
             logger.warn('Ollama response truncated (hit num_predict limit). eval_count:', data.eval_count);
-        }
-        if (data.response && data.response.includes('<think>')) {
-            logger.warn('Ollama model used thinking despite /no_think — thinking tokens consumed output budget');
         }
 
         return data.response;
@@ -224,7 +234,7 @@ export class AIProviderService {
             body: JSON.stringify({
                 prompt: prompt,
                 apiKey: apiKey || undefined,
-                model: options.model || AI.OPENAI_MODEL,
+                model: options.model || this.getDefaultModel('openai'),
                 contentFlags: options.contentFlags || null
             })
         });
@@ -254,7 +264,7 @@ export class AIProviderService {
         logger.debug('Claude API key retrieved:', !!apiKey);
 
         // Get selected Claude model
-        const selectedModel = options.model || 'claude-sonnet-4-5';
+        const selectedModel = options.model || this.getDefaultModel('claude');
         logger.debug('Selected Claude model:', selectedModel);
 
         const response = await fetch(APIHelper.getApiUrl('api/claude/generate'), {
@@ -280,20 +290,14 @@ export class AIProviderService {
         const data = await response.json();
         logger.debug('Claude API success, parsing response');
 
-        // Claude API returns content in data.content[0].text format
-        let content = '';
-        if (data.content && Array.isArray(data.content) && data.content.length > 0) {
-            content = data.content[0].text || data.content[0].content || '';
-        } else if (data.content) {
-            content = data.content;
-        } else {
-            throw new Error('Invalid Claude API response structure');
+        if (data.stop_reason === 'refusal') {
+            throw new Error('Claude declined to answer this request. Try different content or another model.');
         }
 
-        // Prepend '[' because we use prefill technique on the server
-        if (!content.trim().startsWith('[')) {
-            content = '[' + content;
-            logger.debug('Prepended [ to Claude response (prefill technique)');
+        // The text comes after a thinking block
+        const content = data.content?.find(block => block.text)?.text;
+        if (!content) {
+            throw new Error('No content received from Claude API');
         }
 
         return content;
@@ -307,7 +311,7 @@ export class AIProviderService {
      */
     async generateWithGemini(prompt, options = {}) {
         const apiKey = await secureStorage.getSecureItem('api_key_gemini');
-        const selectedModel = options.model || AI.GEMINI_MODEL || 'gemini-2.5-flash';
+        const selectedModel = options.model || this.getDefaultModel('gemini');
 
         logger.debug('Gemini API call starting');
 

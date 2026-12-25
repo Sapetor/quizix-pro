@@ -26,14 +26,15 @@ code but not reproduced.
 - [ ] **Host network dropped silently.** The server sees the old host socket as
   connected until the ping timeout, so a new game created before that does not
   get the players.
-- [ ] **OpenAI proxy** has been tested with mocked responses only.
+- [ ] **Claude, Gemini and OpenAI requests** for the models of December 2026 have
+  been tested with mocked responses only.
 - [ ] **Untranslated texts** in the AI generator popups and batch messages, and
   the message keys `error_question_ended`, `error_openai_api`,
   `error_openai_connect`, `error_invalid_api_key`, `error_api_forbidden`,
   `error_api_quota_exceeded` and `error_claude_api`.
 - [ ] **Excel rows whose correct answer matches no option** depend on the AI
   leaving the answer out. Removing them before sending would be safer.
-- [ ] **Empty 200 replies** from Ollama and Claude still give an unreadable error.
+- [ ] **Empty 200 replies** from Ollama still give an unreadable error.
 - [ ] **50-50 after a reload** in the same question: the hidden options are
   visible again (read).
 - [ ] **Polls in practice mode** count against the final accuracy (read).

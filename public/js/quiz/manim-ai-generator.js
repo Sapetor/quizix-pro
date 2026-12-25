@@ -4,20 +4,12 @@
  * Independent AI provider/model config from the question generator.
  */
 
-import { logger } from '../core/config.js';
+import { logger, AI } from '../core/config.js';
 import { secureStorage } from '../services/secure-storage-service.js';
 import { aiProviderService } from '../ai/ai-provider-service.js';
 import { APIHelper } from '../utils/api-helper.js';
 import { getTranslation } from '../utils/translation-manager.js';
 import { getItem, setItem } from '../utils/storage-utils.js';
-
-/** Default models per provider (first model from aiProviderService list) */
-const DEFAULT_MODELS = {
-    ollama: 'llama3.2:latest',
-    openai: 'gpt-4o-mini',
-    claude: 'claude-sonnet-4-5',
-    gemini: 'gemini-2.5-flash'
-};
 
 /** System prompt for Manim code generation */
 const MANIM_SYSTEM_PROMPT = `You are an expert Manim animation coder. Given a description of a mathematical animation, generate working Manim Community Edition Python code.
@@ -94,7 +86,11 @@ class ManimAIGenerator {
      */
     getModel() {
         const provider = this.getProvider();
-        return getItem(`manim_ai_model_${provider}`) || DEFAULT_MODELS[provider] || '';
+        const saved = getItem(`manim_ai_model_${provider}`);
+        if (provider === 'ollama') return saved || AI.OLLAMA_DEFAULT_MODEL;
+        // A saved model can have been retired since
+        const offered = aiProviderService.getProviderConfig(provider).models.some(m => m.id === saved);
+        return offered ? saved : aiProviderService.getDefaultModel(provider);
     }
 
     /**
@@ -120,7 +116,7 @@ class ManimAIGenerator {
         // Pull canonical model list from aiProviderService (single source of truth)
         const config = aiProviderService.getProviderConfig(provider);
         const models = config?.models || [];
-        return models.map(m => typeof m === 'string' ? { id: m, name: m } : m);
+        return models;
     }
 
     /**
@@ -207,9 +203,10 @@ class ManimAIGenerator {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                model: model || 'llama3.2:latest',
-                prompt: MANIM_SYSTEM_PROMPT + '\n\n' + prompt + '\n/no_think',
+                model: model,
+                prompt: MANIM_SYSTEM_PROMPT + '\n\n' + prompt,
                 stream: false,
+                think: false,
                 options: {
                     temperature: 0.7,
                     num_predict: 8192,
@@ -254,7 +251,7 @@ class ManimAIGenerator {
                 system: MANIM_SYSTEM_PROMPT,
                 model: model || undefined,
                 apiKey: apiKey || undefined,
-                maxTokens: 4096
+                maxTokens: 16000 // includes the model's thinking
             })
         });
 

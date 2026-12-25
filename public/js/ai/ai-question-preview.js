@@ -7,8 +7,6 @@
 
 import { logger } from '../core/config.js';
 import { translationManager } from '../utils/translation-manager.js';
-import { secureStorage } from '../services/secure-storage-service.js';
-import { APIHelper } from '../utils/api-helper.js';
 import { toastNotifications } from '../utils/toast-notifications.js';
 import { openModal, closeModal } from '../utils/modal-utils.js';
 import { dom } from '../utils/dom.js';
@@ -474,20 +472,7 @@ export class AIQuestionPreview {
             const singlePrompt = buildSingleQuestionPrompt(question.type, content, difficulty);
 
             // Generate one question
-            let newQuestion;
-            switch (provider) {
-                case 'claude':
-                    newQuestion = await this.regenerateWithClaude(singlePrompt, question.type);
-                    break;
-                case 'openai':
-                    newQuestion = await this.regenerateWithProvider('openai', singlePrompt, question.type);
-                    break;
-                case 'gemini':
-                    newQuestion = await this.regenerateWithProvider('gemini', singlePrompt, question.type);
-                    break;
-                default:
-                    newQuestion = await this.regenerateWithProvider('ollama', singlePrompt, question.type);
-            }
+            const newQuestion = await this.regenerateWithProvider(provider, singlePrompt, question.type);
 
             if (newQuestion) {
                 // Preserve selection state
@@ -515,65 +500,24 @@ export class AIQuestionPreview {
     }
 
     /**
-     * Regenerate with Claude specifically (uses prefill)
-     * @param {string} prompt - The prompt
-     * @param {string} _type - Question type (unused but kept for consistency)
-     * @returns {Object} Generated question
-     */
-    async regenerateWithClaude(prompt, _type) {
-        const apiKey = await secureStorage.getSecureItem('api_key_claude');
-        const modelSelect = dom.get('claude-model');
-        const selectedModel = modelSelect?.value || 'claude-sonnet-4-5';
-
-        const response = await fetch(APIHelper.getApiUrl('api/claude/generate'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                prompt: prompt,
-                apiKey: apiKey || undefined,
-                numQuestions: 1,
-                model: selectedModel
-            })
-        });
-
-        if (!response.ok) {
-            const body = await response.json().catch(() => ({}));
-            throw new Error(body.error || `Claude API error: ${response.status}`);
-        }
-
-        const data = await response.json();
-        let content = data.content?.[0]?.text || data.content || '';
-
-        // Prepend { for single question (prefill uses {)
-        if (!content.trim().startsWith('{') && !content.trim().startsWith('[')) {
-            content = '{' + content;
-        }
-
-        // Extract JSON object
-        const jsonMatch = content.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
-            const parsed = JSON.parse(jsonMatch[0]);
-            return parsed;
-        }
-
-        throw new Error('Could not parse response');
-    }
-
-    /**
-     * Regenerate with other providers
+     * Regenerate a question with the chosen provider
      * @param {string} provider - Provider name
      * @param {string} prompt - The prompt
-     * @param {string} _type - Question type (unused but kept for consistency)
+     * @param {string} type - Question type
      * @returns {Object} Generated question
      */
-    async regenerateWithProvider(provider, prompt, _type) {
+    async regenerateWithProvider(provider, prompt, type) {
         // Store original count and set to 1
         const originalCount = this.generator.requestedQuestionCount;
         this.generator.requestedQuestionCount = 1;
+        this.generator.requestedTypes = [type];
 
         try {
             let questions;
             switch (provider) {
+                case 'claude':
+                    questions = await this.generator.generateWithClaude(prompt);
+                    break;
                 case 'openai':
                     questions = await this.generator.generateWithOpenAI(prompt);
                     break;

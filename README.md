@@ -101,9 +101,9 @@ Environment variables, via `.env` — see [.env.example](.env.example).
 | `ENABLE_DEBUG_ROUTES` | `true` enables `/metrics` and the debug endpoints; keep unset in production | unset |
 | `MOBILE_MODE` | `true` applies the reduced game and player limits in `config/limits.js` | unset |
 | `CLAUDE_API_KEY` | Server-side Claude key | unset |
-| `CLAUDE_MODEL` | Claude model override | `claude-sonnet-4-5` |
+| `CLAUDE_MODEL` | Claude model override | `claude-haiku-5-5` |
 | `GEMINI_API_KEY` | Server-side Gemini key | unset |
-| `GEMINI_MODEL` | Gemini model override | `gemini-2.5-flash` |
+| `GEMINI_MODEL` | Gemini model override | `gemini-3.5-flash-lite` |
 | `OPENAI_API_KEY` | Server-side OpenAI key | unset |
 | `OLLAMA_ENABLED` | `true` enables Ollama generation | unset |
 | `OLLAMA_URL` | Ollama server address | `http://localhost:11434` |

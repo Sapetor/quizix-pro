@@ -26,6 +26,13 @@ const { getClientIp, isDirectLocalClient } = require('../middleware/client-ip');
  * @returns {Promise<{ok: true, data: any} | {ok: false, status: number, errorText: string}>}
  */
 const AI_PROVIDER_TIMEOUT_MS = 120000;
+// Used when neither the request nor the environment names a model. The menus in
+// public/js/ai/ai-provider-service.js start with the same ones.
+const DEFAULT_MODELS = {
+    claude: 'claude-haiku-5-5',
+    gemini: 'gemini-3.5-flash-lite',
+    openai: 'gpt-6-luna'
+};
 const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 
 async function callProvider({ url, headers, body, timeoutMs = AI_PROVIDER_TIMEOUT_MS }) {
@@ -411,7 +418,7 @@ function createAIGenerationRoutes(options) {
 
             res.set('X-RateLimit-Remaining', rateCheck.remaining.toString());
 
-            const { model, prompt, stream, options } = req.body;
+            const { model, prompt, stream, think, format, options } = req.body;
 
             if (!model || !prompt) {
                 return res.status(400).json({ error: 'model and prompt are required', messageKey: 'error_invalid_request' });
@@ -420,7 +427,7 @@ function createAIGenerationRoutes(options) {
             const response = await fetch(`${ollamaUrl}/api/generate`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ model, prompt, stream: stream ?? false, options }),
+                body: JSON.stringify({ model, prompt, stream: stream ?? false, think, format, options }),
                 signal: controller.signal
             });
 
@@ -518,12 +525,13 @@ function createAIGenerationRoutes(options) {
             logger.debug(`Using ${serverApiKey ? 'server-side' : 'client-provided'} Claude API key`);
 
             // Calculate max_tokens based on number of questions
-            // ~2000 tokens per question to allow for LaTeX, explanations, and safety margin
+            // ~2000 tokens per question to allow for LaTeX, explanations, and safety margin;
+            // the model's thinking counts too
             const questionCount = Math.max(1, Math.min(numQuestions || 5, 20));
-            const calculatedMaxTokens = Math.max(8192, questionCount * 2000);
+            const calculatedMaxTokens = Math.max(16000, questionCount * 2000);
 
-            // Use model from request, fall back to env var, then default (using alias for auto-updates)
-            const selectedModel = model || process.env.CLAUDE_MODEL || 'claude-sonnet-4-5';
+            // Use model from request, fall back to env var, then default
+            const selectedModel = model || process.env.CLAUDE_MODEL || DEFAULT_MODELS.claude;
             logger.info(`Using Claude model: ${selectedModel}`);
 
             const requestBody = {
@@ -534,10 +542,6 @@ function createAIGenerationRoutes(options) {
                     {
                         role: 'user',
                         content: prompt
-                    },
-                    {
-                        role: 'assistant',
-                        content: '['  // Prefill technique: force JSON array output
                     }
                 ]
             };
@@ -639,7 +643,7 @@ function createAIGenerationRoutes(options) {
             const calculatedMaxTokens = Math.max(16384, questionCount * 3500);
 
             // Use model from request, fall back to env var, then default
-            const selectedModel = model || process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+            const selectedModel = model || process.env.GEMINI_MODEL || DEFAULT_MODELS.gemini;
             logger.info(`Using Gemini model: ${selectedModel}, maxOutputTokens: ${calculatedMaxTokens}`);
 
             // Gemini API request format
@@ -661,7 +665,6 @@ function createAIGenerationRoutes(options) {
                     }
                 ],
                 generationConfig: {
-                    temperature: 0.7,
                     maxOutputTokens: calculatedMaxTokens
                 }
             };
@@ -792,12 +795,11 @@ function createAIGenerationRoutes(options) {
                     'Authorization': `Bearer ${apiKey}`
                 },
                 body: {
-                    model,
+                    model: model || DEFAULT_MODELS.openai,
                     messages: [
                         { role: 'system', content: buildSystemPrompt(contentFlags || null) },
                         { role: 'user', content: prompt }
-                    ],
-                    temperature: 0.7
+                    ]
                 }
             });
 
@@ -1153,7 +1155,7 @@ function createAIGenerationRoutes(options) {
             let responseText;
 
             if (provider === 'claude') {
-                const selectedModel = model || process.env.CLAUDE_MODEL || 'claude-sonnet-4-5';
+                const selectedModel = model || process.env.CLAUDE_MODEL || DEFAULT_MODELS.claude;
 
                 const requestBody = {
                     model: selectedModel,
@@ -1183,10 +1185,11 @@ function createAIGenerationRoutes(options) {
                     });
                 }
 
-                responseText = result.data.content?.[0]?.text || '';
+                // The text comes after a thinking block
+                responseText = result.data.content?.find(block => block.text)?.text || '';
 
             } else if (provider === 'gemini') {
-                const selectedModel = model || process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+                const selectedModel = model || process.env.GEMINI_MODEL || DEFAULT_MODELS.gemini;
 
                 const requestBody = {
                     systemInstruction: {
@@ -1196,7 +1199,6 @@ function createAIGenerationRoutes(options) {
                         { parts: [{ text: prompt }] }
                     ],
                     generationConfig: {
-                        temperature: 0.7,
                         maxOutputTokens: maxTokens
                     }
                 };
@@ -1239,13 +1241,12 @@ function createAIGenerationRoutes(options) {
                         'Authorization': `Bearer ${apiKey}`
                     },
                     body: {
-                        model: model || 'gpt-4o-mini',
+                        model: model || DEFAULT_MODELS.openai,
                         messages: [
                             { role: 'system', content: system },
                             { role: 'user', content: prompt }
                         ],
-                        temperature: 0.7,
-                        max_tokens: maxTokens
+                        max_completion_tokens: maxTokens
                     }
                 });
 

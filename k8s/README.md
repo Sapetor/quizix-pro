@@ -145,7 +145,7 @@ metadata:
 type: Opaque
 stringData:
   CLAUDE_API_KEY: "sk-ant-xxxxx"  # Optional: Server-side Claude API key
-  CLAUDE_MODEL: "claude-sonnet-4-5"
+  CLAUDE_MODEL: "claude-haiku-5-5"
 ```
 
 The Deployment only loads the ConfigMap, so also add the Secret to the
