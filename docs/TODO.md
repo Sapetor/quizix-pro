@@ -28,7 +28,8 @@ code but not reproduced.
   get the players.
 - [ ] **Claude, Gemini and OpenAI requests** for the models of December 2026 have
   been tested with mocked responses only.
-- [ ] **Untranslated texts** in the AI generator popups and batch messages, and
+- [ ] **Untranslated texts** in the AI generator popups, batch messages and cloud
+  model menus ("Recommended", "Most Capable"), and
   the message keys `error_question_ended`, `error_openai_api`,
   `error_openai_connect`, `error_invalid_api_key`, `error_api_forbidden`,
   `error_api_quota_exceeded` and `error_claude_api`.

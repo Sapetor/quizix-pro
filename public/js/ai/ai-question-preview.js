@@ -507,8 +507,7 @@ export class AIQuestionPreview {
      * @returns {Object} Generated question
      */
     async regenerateWithProvider(provider, prompt, type) {
-        // Store original count and set to 1
-        const originalCount = this.generator.requestedQuestionCount;
+        const { requestedQuestionCount, requestedTypes } = this.generator;
         this.generator.requestedQuestionCount = 1;
         this.generator.requestedTypes = [type];
 
@@ -533,7 +532,7 @@ export class AIQuestionPreview {
             }
             throw new Error('No question generated');
         } finally {
-            this.generator.requestedQuestionCount = originalCount;
+            Object.assign(this.generator, { requestedQuestionCount, requestedTypes });
         }
     }
 

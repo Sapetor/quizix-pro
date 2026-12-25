@@ -51,6 +51,13 @@ test.each([
     expect(parse(text, 1)).toEqual([MC]);
 });
 
+test.each([
+    ['bare', JSON.stringify({ questions: [MC, MC] })],
+    ['fenced', '```json\n' + JSON.stringify({ questions: [MC, MC] }, null, 2) + '\n```']
+])('a list wrapped in an object is unwrapped (%s)', (_name, text) => {
+    expect(parse(text)).toEqual([MC, MC]);
+});
+
 describe('LaTeX commands decoded as control characters', () => {
     // "\tau" in JSON is a tab followed by "au"
     const decoded = (json) => fix({ ...MC, question: JSON.parse(json) }).question.question;
@@ -69,7 +76,8 @@ describe('LaTeX commands decoded as control characters', () => {
     });
 
     test('a line break inside a display formula stays', () => {
-        const text = '$$\nx = 1\n$$';
-        expect(fix({ ...MC, question: text }).question.question).toBe(text);
+        for (const text of ['$$\nx = 1\n$$', '$$\nu = K e\n$$']) {
+            expect(fix({ ...MC, question: text }).question.question).toBe(text);
+        }
     });
 });

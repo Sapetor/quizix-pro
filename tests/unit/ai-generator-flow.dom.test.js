@@ -430,6 +430,18 @@ describe('ollama', () => {
         expect(quizManager.added).toEqual(names('First', 2));
     });
 
+    test('regenerating asks for one question of the same type and leaves the settings of the run', async () => {
+        generator.requestedTypes = null;
+        generator.requestedQuestionCount = 4;
+        await generator.questionPreview.regenerateWithProvider('ollama', 'Generate exactly ONE question', 'numeric');
+
+        const { format } = requests[0].body;
+        expect(format.maxItems).toBe(1);
+        expect(format.items.anyOf.map(s => s.properties.type.const)).toEqual(['numeric']);
+        expect(generator.requestedTypes).toBeNull();
+        expect(generator.requestedQuestionCount).toBe(4);
+    });
+
     test('reasoning text is not offered as questions', async () => {
         type('A text about volcanoes');
         respond = () => reply(200, { response: 'Thinking: Question 1 needs options, the correct one is a detail.' });

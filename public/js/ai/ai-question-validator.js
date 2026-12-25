@@ -66,9 +66,10 @@ export class AIQuestionValidator {
                 throw new Error('Code models like CodeLlama are designed for code generation, not quiz creation. Please use a general model like llama3.2 instead.');
             }
 
-            // A single question: its "options" list must not be taken for the question list
+            // A single question: its "options" list must not be taken for the question list.
+            // An object whose first list holds objects is a wrapper such as {"questions": [...]}.
             const unfenced = cleanText.replace(/^```(?:json)?\s*|\s*```$/g, '');
-            if (unfenced.startsWith('{') && unfenced.endsWith('}')) {
+            if (unfenced.startsWith('{') && unfenced.endsWith('}') && !/^[^[]*\[\s*\{/.test(unfenced)) {
                 cleanText = `[${unfenced}]`;
             }
 
@@ -613,10 +614,11 @@ export class AIQuestionValidator {
             // \\commandname → \commandname (2+ letters = LaTeX command, not row separator)
             text = text.replace(/\\\\([a-zA-Z]{2,})/g, '\\$1');
             // In a formula, "\tau" that JSON decoded as a tab and "au" → \tau
-            return text.replace(/\$[^$]+\$/g, formula => formula
+            return text.replace(/\${1,2}[^$]+\${1,2}/g, formula => formula
                 .replace(/[\b\f\r](?=[a-zA-Z])/g, char => ({ '\b': '\\b', '\f': '\\f', '\r': '\\r' })[char])
                 .replace(/\t(?=(?:au|heta|imes|anh?|o|ext(?:bf|it|rm)?|frac|ilde|op|riangle|herefore)(?![a-zA-Z]))/g, '\\t')
-                .replace(/\n(?=(?:u|eq|abla|otin|mid)(?![a-zA-Z]))/g, '\\n'));
+                // "$$", a line break and "u" is a formula that starts with the variable u
+                .replace(/\n(?=(?:eq|abla|otin|mid)(?![a-zA-Z]))|(?<!\$\$)\n(?=u(?![a-zA-Z]))/g, '\\n'));
         };
 
         if (question.question) question.question = fix(question.question);
