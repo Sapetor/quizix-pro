@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tests/e2e/offline-no-cdn.spec.js` hosts a game with every non-local request aborted and fails on any external request; `tests/unit/vendored-libs.test.js` checks references and checksums. Verified in Chromium only. The debug pages under `ENABLE_DEBUG_ROUTES` still reference CDNs.
 
 ### Security
+- The session selector in the results comparison escapes the quiz title, filename and PIN. Before, HTML in a quiz title ran in the browser of whoever opened the selector.
 - Creating a game no longer sends its PIN and title to every connected browser: `game-available` has no payload.
 - Production dependencies updated by `npm audit fix` within their existing ranges (zod 4.6.7, multer 2.5.0, body-parser 1.20.9, qs 6.16.2, undici 7.30.2): `npm audit --omit=dev` reports 0 vulnerabilities. Dev-only tooling still has 20 low and moderate advisories that need breaking upgrades.
 - Bug hunt of 2026-11-12 (three review agents, each finding checked by a second reviewer, each fix branch reviewed again before merge):

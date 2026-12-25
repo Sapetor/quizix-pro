@@ -23,9 +23,6 @@ code but not reproduced.
 - [ ] **Consensus mode with multiple-correct, ordering and numeric questions.**
   Players can lock only one option, which scores 0 points; numeric questions
   show no proposals at all. Block these types, warn the host, or build support.
-- [ ] **Session selector in the results comparison** inserts quiz title and
-  filename into HTML without `escapeHtml` (read):
-  `createSessionSelectorModal` in `results-viewer/results-comparison.js`.
 - [ ] **Host network dropped silently.** The server sees the old host socket as
   connected until the ping timeout, so a new game created before that does not
   get the players.

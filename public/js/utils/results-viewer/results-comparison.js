@@ -72,10 +72,10 @@ export function createSessionSelectorModal(quizTitle, quiz) {
         const participants = session.participantCount ?? session.results?.length ?? 0;
         return `
             <label class="session-checkbox-item">
-                <input type="checkbox" value="${session.filename}" ${idx < 3 ? 'checked' : ''}>
+                <input type="checkbox" value="${escapeHtml(session.filename)}" ${idx < 3 ? 'checked' : ''}>
                 <span class="session-info">
                     <span class="session-date">${date}</span>
-                    <span class="session-meta">${getTranslation('analytics_pin_label')}: ${session.gamePin} | ${participants} ${getTranslation('analytics_participants_label').toLowerCase()}</span>
+                    <span class="session-meta">${getTranslation('analytics_pin_label')}: ${escapeHtml(session.gamePin)} | ${participants} ${getTranslation('analytics_participants_label').toLowerCase()}</span>
                 </span>
             </label>
         `;
@@ -88,7 +88,7 @@ export function createSessionSelectorModal(quizTitle, quiz) {
                 <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">&times;</button>
             </div>
             <div class="modal-body" style="padding: 20px;">
-                <p style="margin-bottom: 8px;"><strong>${quizTitle}</strong></p>
+                <p style="margin-bottom: 8px;"><strong>${escapeHtml(quizTitle)}</strong></p>
                 <p style="margin-bottom: 16px; color: #6b7280; font-size: 0.9rem;">
                     ${getTranslation('compare_select_sessions_desc')}
                 </p>

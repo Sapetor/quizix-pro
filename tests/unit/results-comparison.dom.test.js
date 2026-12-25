@@ -84,6 +84,31 @@ describe('createSessionSelectorModal', () => {
         expect(metas[0].textContent).toContain('2 ');
         expect(metas[1].textContent).toContain('0 ');
     });
+
+    test('shows a quiz title with markup as text', () => {
+        const title = '<img src=x onerror=alert(1)>';
+        const modal = createSessionSelectorModal(title, quiz);
+        expect(modal.querySelector('img')).toBeNull();
+        expect(modal.querySelector('.modal-body strong').textContent).toBe(title);
+    });
+
+    test('keeps a filename with quotes and markup inside the checkbox value', () => {
+        const filename = 'a"><img src=x onerror=alert(1)>.json';
+        const modal = createSessionSelectorModal('Q', {
+            sessions: [{ filename, saved: '2026-01-01', gamePin: '1' }]
+        });
+        expect(modal.querySelector('img')).toBeNull();
+        expect(modal.querySelector('input[type="checkbox"]').value).toBe(filename);
+    });
+
+    test('shows a PIN with markup as text', () => {
+        const gamePin = '<img src=x onerror=alert(1)>';
+        const modal = createSessionSelectorModal('Q', {
+            sessions: [{ filename: 'a.json', saved: '2026-01-01', gamePin }]
+        });
+        expect(modal.querySelector('img')).toBeNull();
+        expect(modal.querySelector('.session-meta').textContent).toContain(gamePin);
+    });
 });
 
 describe('createComparisonResultsModal', () => {
