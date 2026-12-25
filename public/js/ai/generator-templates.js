@@ -14,6 +14,16 @@ import { COLORS } from '../core/config.js';
 // ============================================================================
 
 /**
+ * Escape a question text for a preview card. Code is marked so that MathJax
+ * does not read its dollar signs as formulas.
+ * @param {string} text - Question, option or explanation
+ * @returns {string} - HTML string
+ */
+function buildTextHtml(text) {
+    return escapeHtml(text).replace(/```[\s\S]*?```|`[^`]+`/g, '<span class="tex2jax_ignore">$&</span>');
+}
+
+/**
  * Build HTML for a single option in the preview
  * @param {string} text - Option text
  * @param {number} index - Option index
@@ -26,7 +36,7 @@ export function buildOptionHtml(text, index, isCorrect) {
         <div class="ai-preview-option ${isCorrect ? 'correct' : ''}"
              style="background: ${color.bg}; border-left: 4px solid ${color.border};">
             <span class="ai-option-letter" style="color: ${color.text}; font-weight: 700;">${String.fromCharCode(65 + index)}</span>
-            <span class="ai-option-text">${escapeHtml(text)}</span>
+            <span class="ai-option-text">${buildTextHtml(text)}</span>
             ${isCorrect ? '<span class="ai-correct-badge">\u2713</span>' : ''}
         </div>`;
 }
@@ -71,7 +81,7 @@ export function buildOptionsHtml(question) {
             return `
                 <div class="ai-preview-option" style="background: ${color.bg}; border-left: 4px solid ${color.border};">
                     <span class="ai-option-letter" style="color: ${color.text}; font-weight: 700;">${i + 1}</span>
-                    <span class="ai-option-text">${escapeHtml(item)}</span>
+                    <span class="ai-option-text">${buildTextHtml(item)}</span>
                 </div>`;
         }).join('');
     }
@@ -97,7 +107,7 @@ export function buildQuestionCardHtml(question, index, optionsHtml) {
 
     // Explanation section if available
     const explanationHtml = question.explanation
-        ? `<div class="ai-preview-explanation"><span class="explanation-icon">\u{1F4A1}</span> ${escapeHtml(question.explanation)}</div>`
+        ? `<div class="ai-preview-explanation"><span class="explanation-icon">\u{1F4A1}</span> <span>${buildTextHtml(question.explanation)}</span></div>`
         : '';
 
     // Difficulty badge with color
@@ -124,7 +134,7 @@ export function buildQuestionCardHtml(question, index, optionsHtml) {
                 <button class="ai-regenerate-btn" title="Regenerate this question" data-index="${index}">🔄</button>
             </div>
         </div>
-        <div class="ai-preview-question-text" data-field="question">${escapeHtml(question.question)}</div>
+        <div class="ai-preview-question-text" data-field="question">${buildTextHtml(question.question)}</div>
         <div class="ai-preview-options" data-field="options">${optionsHtml}</div>
         ${explanationHtml}
     `;

@@ -10,6 +10,7 @@ import { translationManager } from '../utils/translation-manager.js';
 import { toastNotifications } from '../utils/toast-notifications.js';
 import { openModal, closeModal } from '../utils/modal-utils.js';
 import { dom } from '../utils/dom.js';
+import { simpleMathJaxService } from '../utils/simple-mathjax-service.js';
 import { aiQuestionValidator } from './ai-question-validator.js';
 
 // Import prompt templates
@@ -176,6 +177,7 @@ export class AIQuestionPreview {
 
         // Show the modal
         openModal(previewModal);
+        simpleMathJaxService.render([previewList]);
 
         // Initialize listeners if not already done
         if (!this.previewListenersInitialized) {
@@ -440,8 +442,18 @@ export class AIQuestionPreview {
         if (!item) return;
 
         // Re-render the question item
+        this.replaceCard(item, index);
+    }
+
+    /**
+     * Draw a question again in place of its current card
+     * @param {HTMLElement} item - Current card
+     * @param {number} index - Question index
+     */
+    replaceCard(item, index) {
         const newItem = this.renderPreviewQuestion(this.previewQuestions[index], index);
         item.replaceWith(newItem);
+        simpleMathJaxService.render([newItem]); // needs the card in the page
     }
 
     /**
@@ -480,8 +492,7 @@ export class AIQuestionPreview {
                 this.previewQuestions[index] = newQuestion;
 
                 // Re-render
-                const newItem = this.renderPreviewQuestion(newQuestion, index);
-                item.replaceWith(newItem);
+                this.replaceCard(item, index);
 
                 toastNotifications.success(translationManager.getTranslationSync('question_regenerated') || 'Question regenerated');
             } else {
