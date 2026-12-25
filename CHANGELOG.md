@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Earlier on this branch (commit fc2ff1c): SheetJS vendored, signup gated, manim and container hardening, `unsafe-inline` dropped from the CSP.
 
 ### Fixed
+- Formulas can no longer add page-covering styles, script links, classes or ids to the page: MathJax's `ui/safe` filter is on for all quiz content. Plain web links with `\href` still work.
 - AI generator preview: formulas in questions, options and explanations are typeset, also after an edit or a regeneration. Code keeps its dollar signs.
 - AI generation works with current models (2026-12-25):
   - Ollama: thinking is turned off with `think: false`, because models ignore `/no_think` in the prompt and ran into the 120-second limit. The reply is held to a JSON schema of the chosen question types, and the context is 16k tokens (32k for long content).

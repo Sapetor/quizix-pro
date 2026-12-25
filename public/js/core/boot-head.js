@@ -250,7 +250,8 @@ const mathJaxConfig = {
         }
     },
     loader: {
-        load: ['[tex]/ams', '[tex]/newcommand', '[tex]/configmacros']
+        // ui/safe removes links, styles, classes and ids that a formula could add to the page
+        load: ['[tex]/ams', '[tex]/newcommand', '[tex]/configmacros', 'ui/safe']
     }
 };
 

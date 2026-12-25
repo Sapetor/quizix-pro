@@ -36,6 +36,7 @@ Files copied from each tarball, and where they are loaded:
 | MathJax | `package/es5/tex-mml-chtml.js` | `mathjax/es5/tex-mml-chtml.js` | `300480069078b5892d2363a2b65e2dfbbf30fe5c80f83edbfecf4610fd093862` | `index.html`, `js/core/boot-head.js` |
 | MathJax | `package/es5/input/tex/extensions/` (35 files) | `mathjax/es5/input/tex/extensions/` | `SHA256SUMS` | MathJax, on demand |
 | MathJax | `package/es5/input/mml/entities.js` | `mathjax/es5/input/mml/entities.js` | `90ef0fcf002a37cb6cb3d1f1148cea4bfcbe77f9b298262b260c872a066ef974` | MathJax, on demand |
+| MathJax | `package/es5/ui/safe.js` | `mathjax/es5/ui/safe.js` | `9fef48d868277a8bc1852f7ba796b33ead812d38916a7131b0a29ea48961a6a4` | `js/core/boot-head.js` |
 | MathJax | `package/es5/output/chtml/fonts/woff-v2/` (23 files) | `mathjax/es5/output/chtml/fonts/woff-v2/` | `SHA256SUMS` | MathJax, on demand |
 | canvas-confetti | `package/dist/confetti.browser.js` | `canvas-confetti/confetti.browser.js` | `eb3a35255ffa9d5d1b05b292f9a3b140a0120dfe3176b0fb1dc4f3e0306ca99c` | `index.html` |
 | Chart.js | `package/dist/chart.umd.js` | `chartjs/chart.umd.js` | `321e3a3fa98da4aaa957d10be57cbb514de0989eed8f9d726b5d05902cd01904` | `index.html` |
