@@ -21,15 +21,11 @@
 const PALETTE = {
     light: {
         series: '#2563eb',
-        emphasis: '#b91c1c',
-        // Fixed order, assigned by position and never cycled. Six slots is the
-        // ceiling the comparison chart needs (5 questions + the average).
-        categorical: ['#1d4ed8', '#b91c1c', '#047857', '#7c3aed', '#b45309', '#0891b2']
+        emphasis: '#b91c1c'
     },
     dark: {
         series: '#3b82f6',
-        emphasis: '#ef4444',
-        categorical: ['#3b82f6', '#ef4444', '#059669', '#a855f7', '#d97706', '#0891b2']
+        emphasis: '#ef4444'
     }
 };
 
@@ -48,7 +44,7 @@ function currentMode() {
  * between two openings of the analytics modal is picked up. Chrome colours come
  * from the design tokens; where those cannot be read (no CSS attached, as in a
  * unit-test DOM) the value is empty and Chart.js falls back to its own defaults.
- * @returns {Object} { series, emphasis, categorical, text, muted, grid }
+ * @returns {Object} { series, emphasis, text, muted, grid }
  */
 export function getChartTheme() {
     const mode = currentMode();
@@ -59,7 +55,6 @@ export function getChartTheme() {
     return {
         series: PALETTE[mode].series,
         emphasis: PALETTE[mode].emphasis,
-        categorical: PALETTE[mode].categorical,
         text: token('--text-primary'),
         muted: token('--text-secondary'),
         grid: token('--border-color')

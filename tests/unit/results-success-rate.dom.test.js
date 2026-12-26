@@ -131,7 +131,7 @@ describe('poll rows in the exports', () => {
     });
 
     test('analytics CSV: a question nobody answered has no rate either', () => {
-        expect(csvRow(3).slice(-5)).toEqual(['N/A', '0', '0', '"N/A"', '"N/A"']);
+        expect(csvRow(3).slice(-5)).toEqual(['N/A', '', '0', '"N/A"', '"N/A"']);
     });
 
     test('analytics CSV: a graded question keeps its columns', () => {

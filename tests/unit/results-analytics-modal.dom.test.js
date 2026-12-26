@@ -127,17 +127,15 @@ describe('createQuestionDrilldownModal', () => {
         const playerAnswers = RESULT.results.map(p => p.answers[0]);
         const modal = createQuestionDrilldownModal(analytics[0], QUESTION, playerAnswers);
 
-        const rows = [...modal.querySelectorAll('.answer-dist-row')];
-        const labels = rows.map(r => r.querySelector('.answer-text').textContent);
-        expect(labels).toEqual(expect.arrayContaining(['Paris', 'London']));
-        expect(labels).not.toContain('1');
-
-        const parisRow = rows.find(r => r.querySelector('.answer-text').textContent === 'Paris');
-        expect(parisRow.querySelector('.answer-text').classList.contains('correct')).toBe(true);
-        expect(parisRow.querySelector('.answer-bar').classList.contains('correct')).toBe(true);
-
-        const londonRow = rows.find(r => r.querySelector('.answer-text').textContent === 'London');
-        expect(londonRow.querySelector('.answer-bar').classList.contains('incorrect')).toBe(true);
+        const rows = [...modal.querySelectorAll('.stats-table tbody tr')].map(row =>
+            [row.className, ...[...row.children].map(cell => cell.textContent)]);
+        // Every option is listed, the ones nobody chose too
+        expect(rows).toEqual([
+            ['incorrect', 'London', '', '1 (50%)'],
+            ['correct', '✓ Paris', '', '1 (50%)'],
+            ['incorrect', 'Berlin', '', '0 (0%)'],
+            ['incorrect', 'Madrid', '', '0 (0%)']
+        ]);
     });
 
     test('names the correct answer for an ordering question', () => {
@@ -172,6 +170,6 @@ describe('createQuestionDrilldownModal', () => {
         const modal = createQuestionDrilldownModal(analytics[0], QUESTION, [untimed]);
 
         expect(modal.textContent).not.toContain('analytics_response_time_dist');
-        expect(modal.querySelector('.answer-text').textContent).toBe('Paris');
+        expect(modal.querySelector('.stats-table tr.correct td:last-child').textContent).toBe('1 (100%)');
     });
 });

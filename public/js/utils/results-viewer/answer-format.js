@@ -128,6 +128,7 @@ export function normalizeAnswerRecord(raw) {
         isCorrect: Boolean(raw.isCorrect),
         isPoll: raw.isPoll === true,
         points: raw.points || 0,
+        partialScore: typeof raw.partialScore === 'number' ? raw.partialScore : null,
         timeMs: typeof raw.timeMs === 'number' ? raw.timeMs : null
     };
 }
@@ -145,8 +146,28 @@ export function isPollAt({ questions, results }, index) {
 }
 
 /**
- * Indices of the questions a player is graded on: every non-poll question that
- * at least one player in the game answered. MIRRORS `_gradedQuestionIndices` in
+ * The players a question was put to, whether they answered or not.
+ *
+ * Since schema 2 the file records who had each question on screen (`shown`) and
+ * how the question ended. A question cut off by the end of the game counts only
+ * for those who had answered. Older files record neither: there a question was
+ * put to everybody once anybody answered it. MIRRORS `_askedPlayers` in
+ * `services/results-service.js`; `tests/unit/item-analysis.dom.test.js` pins the pair.
+ * @param {Object} result - Result record ({ questions, results })
+ * @param {number} index - Question index
+ * @returns {Object[]} Player records
+ */
+export function getAskedPlayers({ questions, results }, index) {
+    const answered = player => normalizeAnswerRecord(player.answers?.[index]) !== null;
+    const anybodyAnswered = results.some(answered);
+    const aborted = questions?.[index]?.endedBy === 'aborted';
+    return results.filter(player => answered(player) ||
+        (!aborted && (player.shown ? player.shown.includes(index) : anybodyAnswered)));
+}
+
+/**
+ * Indices of the questions with a success rate: every non-poll question that
+ * was put to at least one player. MIRRORS `_gradedQuestionIndices` in
  * `services/results-service.js`; `tests/unit/results-success-rate.dom.test.js`
  * pins the pair.
  * @param {Object} result - Result record ({ questions, results })
@@ -155,39 +176,41 @@ export function isPollAt({ questions, results }, index) {
 export function getGradedQuestionIndices({ questions, results }) {
     if (!Array.isArray(results)) return [];
 
-    const slots = Math.max(0, ...results.map(player => player.answers?.length || 0));
-    const indices = [];
-    for (let i = 0; i < slots; i++) {
-        const answered = results.some(player => normalizeAnswerRecord(player.answers?.[i]));
-        if (answered && !isPollAt({ questions, results }, i)) indices.push(i);
-    }
-    return indices;
+    const slots = Math.max(questions?.length || 0, ...results.map(player => player.answers?.length || 0));
+    return Array.from({ length: slots }, (_, i) => i).filter(i =>
+        !isPollAt({ questions, results }, i) && getAskedPlayers({ questions, results }, i).length > 0);
 }
 
 /**
- * Count how many of the graded questions a player got right. A graded question
- * the player gave no answer to counts as wrong.
- * @param {Array} answers - A player's raw `answers` array (may be short or contain nulls)
- * @param {number[]} gradedIndices - From getGradedQuestionIndices()
- * @returns {{graded: number, correct: number}} Graded question count and correct count
+ * Count for every player how many graded questions were put to them and how many
+ * they got right. A question without an answer counts as wrong.
+ * @param {Object} result - Result record ({ questions, results })
+ * @returns {Map<Object, {graded: number, correct: number}>} Counts by player record
  */
-export function countGradedAnswers(answers, gradedIndices) {
-    return {
-        graded: gradedIndices.length,
-        correct: gradedIndices.filter(i => answers?.[i]?.isCorrect).length
-    };
+export function countGradedAnswers(result) {
+    const counts = new Map(result.results.map(player => [player, { graded: 0, correct: 0 }]));
+    getGradedQuestionIndices(result).forEach(i => {
+        getAskedPlayers(result, i).forEach(player => {
+            counts.get(player).graded++;
+            if (player.answers?.[i]?.isCorrect) counts.get(player).correct++;
+        });
+    });
+    return counts;
 }
 
 /**
- * Success rate of a whole game: correct answers over players x graded questions.
+ * Success rate of a whole game: correct answers over all the times a graded
+ * question was put to a player.
  * @param {Object} result - Result record ({ questions, results })
  * @returns {number} Unrounded percentage (0-100); 0 when nothing was graded
  */
 export function getOverallSuccessRate(result) {
-    const gradedIndices = getGradedQuestionIndices(result);
-    if (gradedIndices.length === 0) return 0;
-
-    const correct = result.results.reduce(
-        (sum, player) => sum + countGradedAnswers(player.answers, gradedIndices).correct, 0);
-    return correct / (result.results.length * gradedIndices.length) * 100;
+    let asked = 0;
+    let correct = 0;
+    getGradedQuestionIndices(result).forEach(i => {
+        const players = getAskedPlayers(result, i);
+        asked += players.length;
+        correct += players.filter(player => player.answers?.[i]?.isCorrect).length;
+    });
+    return asked > 0 ? correct / asked * 100 : 0;
 }

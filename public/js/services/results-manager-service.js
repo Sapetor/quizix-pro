@@ -6,6 +6,7 @@
 
 import { logger } from '../core/config.js';
 import { APIHelper } from '../utils/api-helper.js';
+import { getTranslation } from '../utils/translation-manager.js';
 import { getGradedQuestionIndices, getOverallSuccessRate } from '../utils/results-viewer/answer-format.js';
 
 /**
@@ -293,15 +294,7 @@ export class ResultsManagerService {
         try {
             logger.debug(`📊 Exporting result ${filename} in ${format} format as ${type}`);
 
-            let url;
-            if (format === 'analytics') {
-                // Current comprehensive analytics format
-                url = APIHelper.getApiUrl(`api/results/${filename}/export/${type}`);
-            } else {
-                // Simple player-centric format
-                url = APIHelper.getApiUrl(`api/results/${filename}/export/${type}?type=simple`);
-            }
-
+            const url = APIHelper.getApiUrl(`api/results/${filename}/export/${type}?type=${format}`);
             const response = await this.fetchWithRetry(url, { headers: hostTokenHeaders(filename) });
 
             if (!response.ok) {
@@ -327,8 +320,7 @@ export class ResultsManagerService {
 
             // Extract game PIN from filename for better naming
             const gamePin = filename.match(/results_(\d+)_/)?.[1] || 'unknown';
-            const formatSuffix = format === 'analytics' ? '_analytics' : '_simple';
-            const downloadFilename = `quiz_results_${gamePin}${formatSuffix}.${type}`;
+            const downloadFilename = `quiz_results_${gamePin}_${format}.${type}`;
 
             // Create download link
             const link = document.createElement('a');
@@ -387,30 +379,14 @@ export class ResultsManagerService {
     }
 
     /**
-     * Get available export formats for a result
+     * The CSV formats a result can be downloaded in
      */
-    getAvailableFormats(result) {
-        const formats = [];
-
-        // Analytics format is always available if we have question data
-        if (result.questions || (result.results && result.results[0]?.answers)) {
-            formats.push({
-                key: 'analytics',
-                name: 'Analytics (Question-centric)',
-                description: 'Comprehensive analytics with success rates, timing, and common mistakes'
-            });
-        }
-
-        // Simple format is always available if we have player results
-        if (result.results && result.results.length > 0) {
-            formats.push({
-                key: 'simple',
-                name: 'Simple (Player-centric)',
-                description: 'Basic player results with answers per question'
-            });
-        }
-
-        return formats;
+    getAvailableFormats() {
+        return ['analytics', 'simple', 'responses'].map(key => ({
+            key,
+            name: getTranslation(`export_format_${key}`),
+            description: getTranslation(`export_format_${key}_desc`)
+        }));
     }
 
     /**

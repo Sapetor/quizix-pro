@@ -232,25 +232,34 @@ class ResultsService {
     }
 
     /**
-     * Indices of the questions a player is graded on: every non-poll question
-     * that at least one player in the game answered. A player who gave no answer
-     * to one of them counts as wrong.
+     * The players a question was put to, whether they answered or not.
+     * MIRRORS getAskedPlayers in public/js/utils/results-viewer/answer-format.js,
+     * which explains the rules.
+     */
+    _askedPlayers(results, questions, index) {
+        const answered = player => isAnswerRecord(player.answers?.[index]);
+        const anybodyAnswered = results.some(answered);
+        const aborted = questions?.[index]?.endedBy === 'aborted';
+        return results.filter(player => answered(player) ||
+            (!aborted && (player.shown ? player.shown.includes(index) : anybodyAnswered)));
+    }
+
+    /**
+     * Indices of the questions with a success rate: every non-poll question that
+     * was put to at least one player.
      * MIRRORS getGradedQuestionIndices in
      * public/js/utils/results-viewer/answer-format.js.
      */
     _gradedQuestionIndices(results, questions) {
-        const slots = Math.max(0, ...results.map(player => player.answers?.length || 0));
-        const indices = [];
-        for (let i = 0; i < slots; i++) {
-            const answered = results.some(player => isAnswerRecord(player.answers?.[i]));
-            if (answered && !this._isPollAt(results, questions, i)) indices.push(i);
-        }
-        return indices;
+        const slots = Math.max(questions?.length || 0, ...results.map(player => player.answers?.length || 0));
+        return Array.from({ length: slots }, (_, i) => i).filter(i =>
+            !this._isPollAt(results, questions, i) && this._askedPlayers(results, questions, i).length > 0);
     }
 
     /**
-     * Success rate of a game: correct answers over players x graded questions.
-     * Mirrors the client's getOverallSuccessRate.
+     * Success rate of a game: correct answers over all the times a graded
+     * question was put to a player. A player who saw it and gave no answer
+     * counts as wrong. Mirrors the client's getOverallSuccessRate.
      * @param {Array} results - Per-player result objects
      * @param {Array} [questions] - Saved question data, needed to recognise polls
      * @returns {number} Unrounded percentage (0-100); 0 when nothing was graded
@@ -258,12 +267,14 @@ class ResultsService {
     _computeSuccessRate(results, questions) {
         if (!Array.isArray(results)) return 0;
 
-        const gradedIndices = this._gradedQuestionIndices(results, questions);
-        if (gradedIndices.length === 0) return 0;
-
-        const correct = results.reduce((sum, player) =>
-            sum + gradedIndices.filter(i => player.answers?.[i]?.isCorrect).length, 0);
-        return correct / (results.length * gradedIndices.length) * 100;
+        let asked = 0;
+        let correct = 0;
+        this._gradedQuestionIndices(results, questions).forEach(i => {
+            const players = this._askedPlayers(results, questions, i);
+            asked += players.length;
+            correct += players.filter(player => player.answers?.[i]?.isCorrect).length;
+        });
+        return asked > 0 ? correct / asked * 100 : 0;
     }
 
     /**
@@ -369,8 +380,13 @@ class ResultsService {
             throw err;
         }
 
-        if (!['analytics', 'simple'].includes(exportType)) {
-            const err = new Error('Invalid export type. Use analytics or simple.');
+        const csvBuilders = {
+            analytics: this._generateAnalyticsCSV,
+            simple: this._generateSimpleCSV,
+            responses: this._generateResponsesCSV
+        };
+        if (!Object.hasOwn(csvBuilders, exportType)) {
+            const err = new Error('Invalid export type. Use analytics, simple or responses.');
             err.messageKey = 'error_invalid_export_type';
             throw err;
         }
@@ -403,12 +419,8 @@ class ResultsService {
         if (format.toLowerCase() === 'csv') {
             return {
                 type: 'text/csv',
-                filename: exportType === 'simple'
-                    ? `quiz_results_simple_${data.gamePin}.csv`
-                    : `quiz_results_analytics_${data.gamePin}.csv`,
-                content: exportType === 'simple'
-                    ? this._generateSimpleCSV(data)
-                    : this._generateAnalyticsCSV(data)
+                filename: `quiz_results_${exportType}_${data.gamePin}.csv`,
+                content: csvBuilders[exportType].call(this, data)
             };
         } else {
             return {
@@ -441,7 +453,7 @@ class ResultsService {
                         // A poll response is neither right nor wrong
                         const isPoll = this._isPollAt(players, questions, qIndex);
                         const isCorrectText = isPoll ? 'N/A' : (answer.isCorrect ? 'Yes' : 'No');
-                        const timeSeconds = Math.round((answer.timeMs || 0) / 1000);
+                        const timeSeconds = typeof answer.timeMs === 'number' ? Math.round(answer.timeMs / 1000) : '';
                         const points = answer.points || 0;
 
                         const row = [
@@ -462,6 +474,47 @@ class ResultsService {
         });
 
         return csv;
+    }
+
+    /**
+     * Generate the CSV for further analysis: one row for every time a question
+     * was put to a player, answered or not. Values are unrounded, 1/0 instead of
+     * words, and empty where nothing was recorded.
+     */
+    _generateResponsesCSV(data) {
+        const players = data.results || [];
+        const questions = data.questions || [];
+        const text = value => this._sanitizeCsvValue(value);
+        const flag = value => Number(Boolean(value));
+        const number = value => Number.isFinite(value) ? value : '';
+
+        const columns = [
+            'quiz', 'pin', 'started', 'student', 'question_number', 'question', 'type', 'difficulty', 'concepts',
+            'time_limit_s', 'correct_answer', 'answered', 'answer', 'correct', 'partial_score', 'points',
+            'time_ms', 'double_points', 'fifty_fifty', 'question_ended_by', 'question_open_ms'
+        ];
+        const rows = [columns.join(',')];
+
+        const slots = Math.max(questions.length, ...players.map(player => player.answers?.length || 0));
+        for (let i = 0; i < slots; i++) {
+            const question = questions[i];
+            const isPoll = this._isPollAt(players, questions, i);
+            this._askedPlayers(players, questions, i).forEach(player => {
+                const answer = isAnswerRecord(player.answers?.[i]) ? player.answers[i] : null;
+                rows.push([
+                    text(data.quizTitle), text(data.gamePin), text(data.startTime), text(player.name),
+                    i + 1, text(question?.text || question?.question), text(question?.type), text(question?.difficulty),
+                    text((question?.concepts || []).join('; ')), number(question?.timeLimit),
+                    isPoll ? '' : text(this._formatCorrectAnswer(question)),
+                    flag(answer), answer ? text(this._formatAnswerValue(answer.translatedAnswer ?? answer.answer, question)) : '',
+                    isPoll ? '' : flag(answer?.isCorrect), number(answer?.partialScore), number(answer?.points),
+                    number(answer?.timeMs), answer ? flag(answer.doublePointsUsed) : '',
+                    data.schemaVersion >= 2 ? flag(player.fiftyFiftyOn === i) : '',
+                    text(question?.endedBy), number(question?.openMs)
+                ].join(','));
+            });
+        }
+        return `\ufeff${rows.join('\n')}\n`; // UTF-8 BOM for Excel compatibility
     }
 
     /**
@@ -512,7 +565,8 @@ class ResultsService {
             // Analytics tracking
             let correctCount = 0;
             let totalTime = 0;
-            let responseCount = 0;
+            let timedCount = 0;
+            const asked = this._askedPlayers(players, data.questions, qIndex);
             let totalPointsEarned = 0;
             const playerPerformances = [];
             const wrongAnswers = {};
@@ -525,7 +579,7 @@ class ResultsService {
                     const displayAnswer = this._formatAnswerValue(playerAnswer.translatedAnswer ?? playerAnswer.answer, question);
 
                     row.push(this._sanitizeCsvValue(displayAnswer));
-                    row.push(Math.round((playerAnswer.timeMs || 0) / 1000));
+                    row.push(typeof playerAnswer.timeMs === 'number' ? Math.round(playerAnswer.timeMs / 1000) : '');
                     row.push(playerAnswer.points || 0);
 
                     // Handle partial credit for ordering questions
@@ -549,9 +603,11 @@ class ResultsService {
                         wrongAnswers[displayAnswer] = (wrongAnswers[displayAnswer] || 0) + 1;
                     }
 
-                    totalTime += (playerAnswer.timeMs || 0) / 1000;
+                    if (typeof playerAnswer.timeMs === 'number') {
+                        totalTime += playerAnswer.timeMs / 1000;
+                        timedCount++;
+                    }
                     totalPointsEarned += playerAnswer.points || 0;
-                    responseCount++;
 
                     playerPerformances.push({
                         name: player.name,
@@ -560,25 +616,28 @@ class ResultsService {
                         points: playerAnswer.points
                     });
                 } else {
-                    row.push('"No Answer"');
+                    const wasAsked = asked.includes(player);
+                    row.push(wasAsked ? '"No Answer"' : '"Not Asked"');
+                    row.push('');
                     row.push('0');
-                    row.push('0');
-                    row.push(isPoll ? '–' : '✗');
+                    row.push(isPoll || !wasAsked ? '–' : '✗');
 
-                    playerPerformances.push({
-                        name: player.name,
-                        time: 0,
-                        correct: false,
-                        points: 0
-                    });
+                    if (wasAsked) {
+                        playerPerformances.push({
+                            name: player.name,
+                            time: 0,
+                            correct: false,
+                            points: 0
+                        });
+                    }
                 }
             });
 
-            // Calculate analytics. A poll or a question nobody answered has no
+            // Calculate analytics. A poll or a question nobody was asked has no
             // success rate, no struggling player and no wrong answer.
-            const isGraded = !isPoll && responseCount > 0;
-            const successRate = isGraded ? `${(correctCount / responseCount * 100).toFixed(1)}%` : 'N/A';
-            const avgTime = responseCount > 0 ? (totalTime / responseCount).toFixed(1) : '0';
+            const isGraded = !isPoll && asked.length > 0;
+            const successRate = isGraded ? `${(correctCount / asked.length * 100).toFixed(1)}%` : 'N/A';
+            const avgTime = timedCount > 0 ? (totalTime / timedCount).toFixed(1) : '';
 
             // Find who struggled most
             const strugglers = playerPerformances

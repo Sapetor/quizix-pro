@@ -8,7 +8,8 @@ import { resultsManagerService } from '../../services/results-manager-service.js
 import { getTranslation, showErrorAlert, showSuccessAlert } from '../translation-manager.js';
 import { createFormatSelectionModal } from './results-renderer.js';
 import { calculateQuestionAnalytics, getQuizSummaryStats } from './results-analytics.js';
-import { countGradedAnswers, getGradedQuestionIndices, getOverallSuccessRate } from './answer-format.js';
+import { countGradedAnswers, getOverallSuccessRate } from './answer-format.js';
+import { formatChange, signed } from './results-comparison.js';
 
 // Vendored jsPDF 2.5.1 (see public/libs/README.md), lazy-loaded on first PDF export.
 // Relative to <base href>, like the script tags in index.html.
@@ -87,35 +88,11 @@ export class ResultsExporter {
     }
 
     /**
-     * Show download options modal for a result
+     * Let the user choose the CSV format, then download it
      * @param {string} filename - Result filename
-     * @param {Array} filteredResults - Current filtered results array
-     * @returns {Promise<void>}
      */
-    async showDownloadOptions(filename, filteredResults) {
-        const result = filteredResults?.find(r => r.filename === filename);
-        if (!result) {
-            logger.error(`Result not found: ${filename}`);
-            return;
-        }
-
-        const formats = resultsManagerService.getAvailableFormats(result);
-
-        if (formats.length <= 1) {
-            await this.downloadResult(filename, formats[0]?.key || 'analytics');
-            return;
-        }
-
-        this.showFormatSelectionModal(filename, formats);
-    }
-
-    /**
-     * Display the format selection modal
-     * @param {string} filename - Result filename
-     * @param {Array} formats - Available format options
-     */
-    showFormatSelectionModal(filename, formats) {
-        const modal = createFormatSelectionModal(filename, formats, DEFAULT_EXPORT_FORMAT);
+    showDownloadOptions(filename) {
+        const modal = createFormatSelectionModal(resultsManagerService.getAvailableFormats(), DEFAULT_EXPORT_FORMAT);
         document.body.appendChild(modal);
 
         const content = modal.querySelector('div');
@@ -490,9 +467,9 @@ export class ResultsExporter {
             if (resultData.results && resultData.results.length > 0) {
                 const playerHeaders = [getTranslation('export_rank_label'), getTranslation('export_player_label'), getTranslation('export_score_label'), getTranslation('export_correct_answers'), getTranslation('export_total_questions'), getTranslation('export_success_rate_label'), getTranslation('export_completed_at')];
                 const sortedPlayers = [...resultData.results].sort((a, b) => (b.score || 0) - (a.score || 0));
-                const gradedIndices = getGradedQuestionIndices(resultData);
+                const counts = countGradedAnswers(resultData);
                 const playerRows = sortedPlayers.map((player, idx) => {
-                    const { graded: totalQ, correct: correctQ } = countGradedAnswers(player.answers, gradedIndices);
+                    const { graded: totalQ, correct: correctQ } = counts.get(player);
                     const rate = totalQ > 0 ? ((correctQ / totalQ) * 100).toFixed(1) : '0';
                     return [
                         idx + 1,
@@ -601,9 +578,8 @@ export class ResultsExporter {
             doc.text(`${getTranslation('export_sessions_compared')}: ${comparisonData.sessionCount}`, margin + 5, yPos);
             doc.text(`${getTranslation('export_avg_participants')}: ${comparisonData.averageParticipants}`, margin + 80, yPos);
 
-            const trendText = comparisonData.trendDirection === 'improving' ? getTranslation('export_improving') :
-                comparisonData.trendDirection === 'declining' ? getTranslation('export_declining') : getTranslation('export_stable');
-            doc.text(`${getTranslation('export_overall_trend')}: ${trendText} (${comparisonData.overallTrend > 0 ? '+' : ''}${comparisonData.overallTrend.toFixed(1)}%)`, margin + 150, yPos);
+            doc.text(`${getTranslation('export_overall_trend')}: ${getTranslation(`compare_${comparisonData.direction}`)}`, margin + 5, yPos + 7);
+            if (comparisonData.change) doc.text(formatChange(comparisonData.change), margin + 80, yPos + 7);
             yPos += 20;
 
             // Session details
@@ -622,7 +598,7 @@ export class ResultsExporter {
                 }
 
                 const date = new Date(session.date).toLocaleDateString();
-                const rate = session.overallSuccessRate === null ? 'N/A' : `${session.overallSuccessRate.toFixed(1)}%`;
+                const rate = session.successRate === null ? 'N/A' : `${session.successRate.toFixed(1)}%`;
                 doc.text(`${getTranslation('export_session_label', [idx + 1])}: ${date} | ${session.participantCount} ${getTranslation('analytics_participants_label').toLowerCase()} | ${rate} ${getTranslation('export_success_rate_label').toLowerCase()}`, margin, yPos);
                 yPos += 6;
             });
@@ -630,7 +606,7 @@ export class ResultsExporter {
             yPos += 10;
 
             // Question trends
-            if (comparisonData.questionTrends && comparisonData.questionTrends.length > 0) {
+            if (comparisonData.questions.length > 0) {
                 doc.setFontSize(12);
                 doc.setFont('helvetica', 'bold');
                 doc.text(getTranslation('export_question_trends'), margin, yPos);
@@ -638,17 +614,18 @@ export class ResultsExporter {
 
                 doc.setFontSize(9);
                 doc.setFont('helvetica', 'normal');
+                doc.text(getTranslation('compare_matched', [comparisonData.questions.length, comparisonData.total]), margin, yPos, { maxWidth: pageWidth - margin * 2 });
+                yPos += 12;
 
-                comparisonData.questionTrends.forEach(qt => {
+                comparisonData.questions.forEach(({ text, first, last, change, clear }) => {
                     if (yPos > 260) {
                         doc.addPage();
                         yPos = margin;
                     }
 
-                    const trendSymbol = qt.trend > 2 ? '+' : qt.trend < -2 ? '' : '~';
-                    const trendColor = qt.trend > 2 ? [16, 185, 129] : qt.trend < -2 ? [239, 68, 68] : [107, 114, 128];
-                    doc.setTextColor(...trendColor);
-                    doc.text(`Q${qt.questionNumber}: ${qt.firstRate.toFixed(0)}% → ${qt.lastRate.toFixed(0)}% (${trendSymbol}${qt.trend.toFixed(1)}%)`, margin, yPos);
+                    // Only a change larger than chance would explain gets a colour
+                    doc.setTextColor(...(!clear ? [107, 114, 128] : change.diff > 0 ? [16, 185, 129] : [239, 68, 68]));
+                    doc.text(`${this._truncateForPdf(text)}: ${first.successRate.toFixed(0)}% - ${last.successRate.toFixed(0)}% (${signed(change.diff)})`, margin, yPos);
                     doc.setTextColor(0, 0, 0);
                     yPos += 6;
                 });

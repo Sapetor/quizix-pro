@@ -13,7 +13,8 @@
 import {
     createComparisonSelectorModal,
     createSessionSelectorModal,
-    createComparisonResultsModal
+    createComparisonResultsModal,
+    signed
 } from '../../public/js/utils/results-viewer/results-comparison.js';
 
 describe('createComparisonSelectorModal', () => {
@@ -112,55 +113,61 @@ describe('createSessionSelectorModal', () => {
 });
 
 describe('createComparisonResultsModal', () => {
+    const rate = (correct, asked) => ({ correct, asked, successRate: correct / asked * 100 });
     const base = {
         sessionCount: 3,
         averageParticipants: 12,
-        overallTrend: 4.25,
-        mostImproved: { questionNumber: 2, trend: 8.4 },
-        mostDeclined: { questionNumber: 5, trend: -3.1 }
+        direction: 'unclear',
+        change: { diff: 4.25, low: -6.2, high: 14.7 },
+        total: 5,
+        questions: [
+            { text: 'Q <b>one</b>', first: rate(2, 20), last: rate(18, 20), change: { diff: 80 }, clear: true },
+            { text: 'Q two', first: rate(10, 20), last: rate(9, 20), change: { diff: -5 }, clear: false }
+        ]
     };
+    const build = (extra) => createComparisonResultsModal('Q', { ...base, ...extra });
 
-    test('improving trend shows up arrow and formatted insights', () => {
-        const modal = createComparisonResultsModal('Algebra', { ...base, trendDirection: 'improving' });
+    test.each([
+        ['improving', '📈'], ['declining', '📉'], ['unclear', '➡️']
+    ])('%s: icon, word and the change with its interval', (direction, icon) => {
+        const modal = build({ direction });
         expect(modal.id).toBe('comparison-results-modal');
-        expect(modal.innerHTML).toContain('📈');
-
-        const insights = modal.querySelector('.comparison-insights');
-        expect(insights.textContent).toContain('Q2 (+8.4%)');
-        expect(insights.textContent).toContain('Q5 (-3.1%)');
-        // trend value formatted with sign + one decimal
-        expect(modal.innerHTML).toContain('(+4.3%)');
+        expect(modal.innerHTML).toContain(icon);
+        expect(modal.querySelector('.comparison-change').textContent).toBe(`compare_${direction}: compare_change_range`);
     });
 
-    test('declining trend shows down arrow', () => {
-        const modal = createComparisonResultsModal('Q', { ...base, trendDirection: 'declining' });
-        expect(modal.innerHTML).toContain('📉');
+    test('too few students for an interval', () => {
+        expect(build({ change: null }).querySelector('.comparison-change').textContent).toBe('analytics_not_enough_data');
     });
 
-    test('stable trend with no insights shows fallback message', () => {
-        const modal = createComparisonResultsModal('Q', {
-            sessionCount: 1,
-            averageParticipants: 3,
-            overallTrend: 0,
-            trendDirection: 'stable',
-            mostImproved: null,
-            mostDeclined: null
-        });
-        expect(modal.innerHTML).toContain('➡️');
-        expect(modal.querySelector('.comparison-insights').textContent)
-            .toContain('compare_stable_performance');
+    test('lists every compared question and marks only a clear change', () => {
+        const rows = [...build().querySelectorAll('.stats-table tbody tr')].map(row =>
+            [...row.children].map(cell => cell.textContent));
+        expect(rows).toEqual([
+            ['Q <b>one</b>', '10% (2/20)', '90% (18/20)', '+80'],
+            ['Q two', '50% (10/20)', '45% (9/20)', '-5']
+        ]);
+        expect([...build().querySelectorAll('.clear-change')].map(cell => cell.textContent)).toEqual(['+80']);
+    });
+
+    test('no question in common: no table', () => {
+        expect(build({ questions: [] }).querySelector('.stats-table')).toBeNull();
     });
 
     test('escapes the quiz title in the header', () => {
-        const modal = createComparisonResultsModal('<b>x</b>', { ...base, trendDirection: 'stable' });
+        const modal = createComparisonResultsModal('<b>x</b>', base);
         expect(modal.querySelector('.modal-header b')).toBeNull();
         expect(modal.innerHTML).toContain('&lt;b&gt;x&lt;/b&gt;');
     });
 
     test('exposes chart canvas and export button for facade wiring', () => {
-        const modal = createComparisonResultsModal('Q', { ...base, trendDirection: 'improving' });
+        const modal = build();
         expect(modal.querySelector('#comparison-chart')).not.toBeNull();
         expect(modal.querySelector('#export-comparison-pdf')).not.toBeNull();
         expect(modal.querySelectorAll('[data-action="close-comparison"]')).toHaveLength(2);
     });
+});
+
+test('signed() shows the sign and never a negative zero', () => {
+    expect([3.6, -3.6, 0.2, -0.2].map(signed)).toEqual(['+4', '-4', '0', '0']);
 });

@@ -252,7 +252,7 @@ describe('poll questions in analytics', () => {
 describe('normalizeAnswerRecord', () => {
     test('reads the verdict recorded during the game', () => {
         const record = normalizeAnswerRecord(ans(1, true, 4000, 150));
-        expect(record).toEqual({ value: 1, isCorrect: true, isPoll: false, points: 150, timeMs: 4000 });
+        expect(record).toEqual({ value: 1, isCorrect: true, isPoll: false, points: 150, partialScore: null, timeMs: 4000 });
     });
 
     test('a poll response is flagged and carries no verdict', () => {

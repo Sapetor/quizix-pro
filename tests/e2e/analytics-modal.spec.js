@@ -180,7 +180,7 @@ test('analytics modal opens with charts, real labels and an unanswered question'
     const drilldown = page.locator('#question-drilldown-modal');
     await expect(drilldown).toBeVisible();
     await expect(drilldown.locator('.drilldown-correct-value')).toHaveText('Paris');
-    await expect(drilldown.locator('.answer-dist-row .answer-text').first()).toHaveText('London');
+    await expect(drilldown.locator('.stats-table tbody th')).toHaveText(['London', '✓ Paris', 'Berlin', 'Madrid']);
 });
 
 test('escape closes the analytics modal', async ({ page }) => {

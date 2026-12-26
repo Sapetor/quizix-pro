@@ -5,7 +5,7 @@
 
 import { escapeHtml } from '../dom.js';
 import { translationManager, getTranslation } from '../translation-manager.js';
-import { countGradedAnswers, getGradedQuestionIndices } from './answer-format.js';
+import { countGradedAnswers } from './answer-format.js';
 
 /**
  * SVG icons used in empty states and UI elements
@@ -136,13 +136,12 @@ export function renderResultsList(results, calculateAvgScore, formatDate) {
  * @param {Object} player - Player data
  * @param {Function} getScoreClass - Function to get CSS class for score
  * @param {Function} formatTime - Function to format time
- * @param {number[]} gradedIndices - Questions the player is graded on
+ * @param {{graded: number, correct: number}} counts - From countGradedAnswers()
  * @returns {string} HTML string
  */
-export function renderParticipantRow(player, getScoreClass, formatTime, gradedIndices) {
+export function renderParticipantRow(player, getScoreClass, formatTime, { graded, correct }) {
     const playerScore = player.score || 0;
-    const { graded: totalQuestions, correct: correctAnswers } = countGradedAnswers(player.answers, gradedIndices);
-    const percentage = totalQuestions > 0 ? Math.round((correctAnswers / totalQuestions) * 100) : 0;
+    const percentage = graded > 0 ? Math.round((correct / graded) * 100) : 0;
     const scoreClass = getScoreClass(percentage);
     const timeDisplay = player.completedAt ? formatTime(player.completedAt) : 'N/A';
 
@@ -169,67 +168,44 @@ export function renderParticipantsList(results, getScoreClass, formatTime, quest
         return renderEmptyState('noParticipants', getTranslation('results_no_participants_title'), getTranslation('results_no_participants_message'));
     }
 
-    const gradedIndices = getGradedQuestionIndices({ questions, results });
+    const counts = countGradedAnswers({ questions, results });
     const sortedResults = [...results].sort((a, b) => (b.score || 0) - (a.score || 0));
 
     return `
         <div class="participant-header">${getTranslation('results_participant_results_header')}</div>
-        ${sortedResults.map(player => renderParticipantRow(player, getScoreClass, formatTime, gradedIndices)).join('')}
+        ${sortedResults.map(player => renderParticipantRow(player, getScoreClass, formatTime, counts.get(player))).join('')}
     `;
 }
 
 /**
  * Render format selection modal for downloads
- * @param {string} filename - Result filename
  * @param {Array} formats - Available export formats
- * @param {string} currentFormat - Currently selected format
+ * @param {string} currentFormat - Format selected at first
  * @returns {HTMLElement} Modal element
  */
-export function createFormatSelectionModal(filename, formats, currentFormat) {
+export function createFormatSelectionModal(formats, currentFormat) {
     const modal = document.createElement('div');
-    modal.className = 'format-selection-modal';
-    modal.style.cssText = `
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(0,0,0,0.5);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 10000;
-    `;
-
-    const content = document.createElement('div');
-    content.style.cssText = `
-        background: white;
-        padding: 20px;
-        border-radius: 8px;
-        min-width: 300px;
-        max-width: 500px;
-    `;
-
-    content.innerHTML = `
-        <h3>${getTranslation('results_select_export_format')}</h3>
-        <p>${getTranslation('results_choose_download_format')}</p>
-        <div class="format-options" style="margin: 15px 0;">
-            ${formats.map(format => `
-                <label style="display: block; margin: 8px 0; cursor: pointer;">
-                    <input type="radio" name="export-format" value="${format.key}"
-                           ${format.key === currentFormat ? 'checked' : ''}>
-                    <strong>${format.name}</strong><br>
-                    <small style="color: #666; margin-left: 20px;">${format.description}</small>
-                </label>
-            `).join('')}
-        </div>
-        <div style="text-align: right; margin-top: 20px;">
-            <button id="format-cancel-btn" style="margin-right: 10px; padding: 8px 16px;">${getTranslation('cancel')}</button>
-            <button id="format-download-btn" style="padding: 8px 16px; background: #4CAF50; color: white; border: none; border-radius: 4px;">${getTranslation('download_btn')}</button>
+    modal.id = 'format-selection-modal';
+    modal.className = 'modal-overlay';
+    modal.style.zIndex = '10000';
+    modal.innerHTML = `
+        <div class="modal-content format-selection">
+            <div class="modal-header"><h2>${getTranslation('results_select_export_format')}</h2></div>
+            <div class="modal-body">
+                <p>${getTranslation('results_choose_download_format')}</p>
+                ${formats.map(({ key, name, description }) => `
+                    <label class="format-option">
+                        <input type="radio" name="export-format" value="${key}" ${key === currentFormat ? 'checked' : ''}>
+                        <span><strong>${name}</strong><small>${description}</small></span>
+                    </label>
+                `).join('')}
+            </div>
+            <div class="modal-footer">
+                <button class="btn secondary" id="format-cancel-btn">${getTranslation('cancel')}</button>
+                <button class="btn primary" id="format-download-btn">${getTranslation('download_btn')}</button>
+            </div>
         </div>
     `;
-
-    modal.appendChild(content);
     return modal;
 }
 

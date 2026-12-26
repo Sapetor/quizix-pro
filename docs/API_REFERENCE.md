@@ -371,7 +371,7 @@ Export results in CSV or JSON format.
 - `format`: `csv` or `json`
 
 **Query Parameters:**
-- `type`: `simple` (player-centric) or `analytics` (question breakdowns). Default `analytics`.
+- `type`: `analytics` (one row per question), `simple` (one row per answer) or `responses` (one row per student and question put to them, for analysis in other programs; columns in `ANALYTICS_ENHANCEMENT.md`). Default `analytics`.
 
 **Response:** CSV or JSON file download (`Content-Disposition: attachment`).
 

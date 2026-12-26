@@ -507,7 +507,7 @@ export class ResultsViewer {
     }
 
     async showDownloadOptions(filename) {
-        await resultsExporter.showDownloadOptions(filename, this.filteredResults);
+        resultsExporter.showDownloadOptions(filename);
     }
 
     async downloadCurrentResult() {

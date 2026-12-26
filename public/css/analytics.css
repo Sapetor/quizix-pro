@@ -783,6 +783,114 @@
     text-align: right;
 }
 
+/* Options of a question, and questions of a session comparison */
+.stats-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    color: var(--text-primary);
+}
+
+.stats-table th,
+.stats-table td {
+    padding: 8px;
+    text-align: right;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.stats-table th[scope="row"] {
+    text-align: left;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+
+.stats-table thead th {
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.stats-table thead th:first-child {
+    text-align: left;
+}
+
+.stats-table tr.correct th[scope="row"] {
+    font-weight: 600;
+    color: var(--success-color);
+}
+
+.stats-table .option-bar-cell {
+    width: 35%;
+}
+
+.stats-table .option-bar-cell .answer-bar-container {
+    height: 16px;
+}
+
+.stats-table .answer-bar {
+    min-width: 0;
+}
+
+.stats-table .clear-change {
+    font-weight: 700;
+}
+
+.stats-table .clear-change.up {
+    color: var(--success-color);
+}
+
+.stats-table .clear-change.down {
+    color: var(--danger-color);
+}
+
+.comparison-questions p {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+}
+
+.drilldown-stat .stat-value.no-data {
+    font-size: 0.95rem;
+    font-weight: 400;
+}
+
+.drilldown-stat .metric {
+    display: block;
+    padding: 0;
+    background: none;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.format-selection {
+    max-width: 500px;
+}
+
+.format-option {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    margin: 12px 0;
+    cursor: pointer;
+}
+
+.format-option input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    min-height: 0;
+    margin: 2px 0 0;
+}
+
+.format-option small {
+    display: block;
+    color: var(--text-secondary);
+}
+
+@media (max-width: 600px) {
+    .stats-table .option-bar-cell {
+        display: none;
+    }
+}
+
 /* Time distribution */
 .time-distribution {
     display: flex;

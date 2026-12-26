@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased] - 2026-11-12
 
 ### Added
+- Statistics per question: likely range of the success rate (95% interval), discrimination (from 10 students), and a table with every option, how many chose it and how they did on the other questions.
+- Warning "check the answer key" when another option was chosen at least as often as the key, by students who did better on the rest of the quiz.
+- CSV export "For further analysis": one row per student and question, with exact times, unanswered questions, 50-50 and double points.
+- Result files record which questions each student had on screen, who used 50-50 on which question, and how and after how long each question ended (`schemaVersion` 2).
 - Offline classroom use: MathJax 3.2.2, Chart.js 4.4.0, highlight.js 11.9.0 with the atom-one-dark theme, canvas-confetti 1.6.0, jsPDF 2.5.1, mermaid 10.9.8 and the Inter, Space Grotesk, JetBrains Mono and Source Serif 4 web fonts are vendored under `public/libs` at pinned versions (5.8 MB added). The browser contacts no CDN. Versions, sources and sha256 are in `public/libs/README.md` and `public/libs/SHA256SUMS`.
 - The Socket.IO client loads from the app's own `socket.io/socket.io.min.js`, not `cdn.socket.io`, so client and server versions match.
 - CSP: `cdn.jsdelivr.net`, `cdnjs.cloudflare.com`, `cdn.socket.io`, `fonts.googleapis.com` and `fonts.gstatic.com` removed from every directive of the main policy. The service worker's cache-first rule for CDN hosts is now a cache-first rule for same-origin `/libs/` paths.
@@ -52,6 +56,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Earlier on this branch (commit fc2ff1c): SheetJS vendored, signup gated, manim and container hardening, `unsafe-inline` dropped from the CSP.
 
 ### Fixed
+- Success rates count the students who were asked. Before, a student who gave no answer was left out of the rate per question, and a late joiner was marked wrong on questions from before they joined. Files saved before this version do not record who saw a question, so there it counts for every student once anybody answered it: some rates per question in old sessions are lower than shown before, and comparing an old session with a new one can favour the new one. Rates of whole games in old files are unchanged.
+- Comparison of sessions: questions are matched by content instead of position, so shuffled or edited quizzes no longer compare different questions. A trend is named only when the change is larger than chance would explain.
+- Analytics: warnings need at least 5 students, take guessing into account and depend on the question's time limit. Questions and concepts that were never reached show no rate instead of 0%.
+- Results list: the download button offers the choice of format again. Since the list became smaller it always downloaded the CSV by question.
+- CSV exports leave a missing time blank instead of 0.
 - 50-50: the hidden options stay hidden after a page reload in the same question.
 - Practice mode: polls no longer count against the final accuracy, and a quiz with only polls shows no accuracy.
 - Live numeric statistics treat a tolerance of 0 as exact, as scoring does.
@@ -145,6 +154,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `multiple_correct` label shortened to "Multi-Select" (en) with short forms in the other 8 locales, so it no longer ellipsises on 390px phones. `index.html` option text updated to match.
 
 ### Changed
+- The advice "strengthen concept A to improve concept B" is removed from the analytics. It was based on students being weak in both, which does not show that one depends on the other.
 - Consensus mode is labelled experimental in all nine languages and in the README.
 - The POST /api/save-quiz handler is in routes/quiz-management.js (createSaveQuizHandler) and is covered by unit tests; server.js mounts it.
 - Docs/API_REFERENCE.md documents the unlock-token rules for quiz overwrite, metadata changes, folder move and folder delete, and the parent-folder ownership rule.

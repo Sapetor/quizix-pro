@@ -106,8 +106,19 @@ export function createSessionSelectorModal(quizTitle, quiz) {
     return modal;
 }
 
+/** A difference in points with its sign */
+export function signed(points) {
+    const rounded = Math.round(points);
+    return rounded > 0 ? `+${rounded}` : String(rounded || 0); // || 0 turns -0 into 0
+}
+
+/** The change of a mean with its interval, as text */
+export function formatChange({ diff, low, high }) {
+    return getTranslation('compare_change_range', [signed(diff), signed(low), signed(high)]);
+}
+
 /**
- * Build the comparison results modal (summary cards, chart canvas, insights).
+ * Build the comparison results modal (summary cards, chart, table of questions).
  * @param {string} quizTitle - Title of the quiz
  * @param {Object} comparisonData - Calculated comparison metrics
  * @returns {HTMLElement} Modal overlay element (not yet attached to the DOM)
@@ -118,18 +129,22 @@ export function createComparisonResultsModal(quizTitle, comparisonData) {
     modal.className = 'modal-overlay';
     modal.style.zIndex = '1050';
 
-    const trendIcon = comparisonData.trendDirection === 'improving' ? '📈' :
-        comparisonData.trendDirection === 'declining' ? '📉' : '➡️';
-    const trendColor = comparisonData.trendDirection === 'improving' ? COLORS.SUCCESS :
-        comparisonData.trendDirection === 'declining' ? COLORS.ERROR : '#6b7280';
+    const { change, direction, questions, total } = comparisonData;
+    const trendIcon = { improving: '📈', declining: '📉', unclear: '➡️' }[direction];
+    const trendColor = { improving: COLORS.SUCCESS, declining: COLORS.ERROR, unclear: '#6b7280' }[direction];
+    const trendText = change
+        ? `${getTranslation(`compare_${direction}`)}: ${formatChange(change)}`
+        : getTranslation('analytics_not_enough_data');
 
-    let insightsHtml = '';
-    if (comparisonData.mostImproved) {
-        insightsHtml += `<p style="color: ${COLORS.SUCCESS};"><strong>${getTranslation('compare_most_improved')}:</strong> Q${comparisonData.mostImproved.questionNumber} (+${comparisonData.mostImproved.trend.toFixed(1)}%)</p>`;
-    }
-    if (comparisonData.mostDeclined) {
-        insightsHtml += `<p style="color: ${COLORS.ERROR};"><strong>${getTranslation('compare_needs_attention')}:</strong> Q${comparisonData.mostDeclined.questionNumber} (${comparisonData.mostDeclined.trend.toFixed(1)}%)</p>`;
-    }
+    const rate = ({ successRate, correct, asked }) => `${successRate.toFixed(0)}% (${correct}/${asked})`;
+    const rowsHtml = questions.map(({ text, first, last, change: { diff }, clear }) => `
+        <tr>
+            <th scope="row">${escapeHtml(text)}</th>
+            <td>${rate(first)}</td>
+            <td>${rate(last)}</td>
+            <td class="${clear ? `clear-change ${diff > 0 ? 'up' : 'down'}` : ''}">${signed(diff)}</td>
+        </tr>
+    `).join('');
 
     modal.innerHTML = `
         <div class="modal-content" style="max-width: 800px;">
@@ -139,17 +154,17 @@ export function createComparisonResultsModal(quizTitle, comparisonData) {
             </div>
             <div class="modal-body" style="padding: 20px;">
                 <div class="comparison-summary" style="display: flex; gap: 20px; margin-bottom: 20px;">
-                    <div class="stat-card" style="flex: 1; background: #f3f4f6; padding: 16px; border-radius: 8px; text-align: center;">
+                    <div class="stat-card" style="flex: 1;">
                         <div style="font-size: 2rem;">${comparisonData.sessionCount}</div>
-                        <div style="color: #6b7280;">${getTranslation('compare_sessions_title')}</div>
+                        <div class="stat-label">${getTranslation('compare_sessions_title')}</div>
                     </div>
-                    <div class="stat-card" style="flex: 1; background: #f3f4f6; padding: 16px; border-radius: 8px; text-align: center;">
+                    <div class="stat-card" style="flex: 1;">
                         <div style="font-size: 2rem;">${comparisonData.averageParticipants}</div>
-                        <div style="color: #6b7280;">${getTranslation('compare_avg_participants')}</div>
+                        <div class="stat-label">${getTranslation('compare_avg_participants')}</div>
                     </div>
-                    <div class="stat-card" style="flex: 1; background: ${trendColor}15; padding: 16px; border-radius: 8px; text-align: center;">
+                    <div class="stat-card" style="flex: 1; background: ${trendColor}15;">
                         <div style="font-size: 2rem;">${trendIcon}</div>
-                        <div style="color: ${trendColor};">${getTranslation('compare_' + comparisonData.trendDirection)} (${comparisonData.overallTrend > 0 ? '+' : ''}${comparisonData.overallTrend.toFixed(1)}%)</div>
+                        <div class="comparison-change" style="color: ${trendColor};">${escapeHtml(trendText)}</div>
                     </div>
                 </div>
 
@@ -157,9 +172,20 @@ export function createComparisonResultsModal(quizTitle, comparisonData) {
                     <canvas id="comparison-chart"></canvas>
                 </div>
 
-                <div class="comparison-insights" style="background: #f9fafb; padding: 16px; border-radius: 8px;">
-                    <h4 style="margin: 0 0 12px 0;">${getTranslation('compare_key_insights')}</h4>
-                    ${insightsHtml || `<p style="color: #6b7280;">${getTranslation(comparisonData.trendDirection === 'stable' ? 'compare_stable_performance' : 'compare_' + comparisonData.trendDirection)}</p>`}
+                <div class="comparison-questions">
+                    <p>${escapeHtml(getTranslation('compare_matched', [questions.length, total]))}</p>
+                    ${questions.length > 0 ? `
+                        <table class="stats-table">
+                            <thead><tr>
+                                <th>${getTranslation('question')}</th>
+                                <th>${getTranslation('compare_first_session')}</th>
+                                <th>${getTranslation('compare_last_session')}</th>
+                                <th>${getTranslation('compare_change')}</th>
+                            </tr></thead>
+                            <tbody>${rowsHtml}</tbody>
+                        </table>
+                        <p>${escapeHtml(getTranslation('compare_clear_note'))}</p>
+                    ` : ''}
                 </div>
             </div>
             <div class="modal-footer">

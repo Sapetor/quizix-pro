@@ -45,11 +45,8 @@ describe('answers given to shuffled options', () => {
     test('the drill-down marks the row of the correct answer', () => {
         const [, multi] = calculateQuestionAnalytics(RESULT);
         const modal = createQuestionDrilldownModal(multi, MULTI, RESULT.results.map(p => p.answers[1]));
-        const rows = [...modal.querySelectorAll('.answer-dist-row')].map(row => [
-            row.querySelector('.answer-text').textContent,
-            row.querySelector('.answer-bar').classList.contains('correct')
-        ]);
-        expect(rows).toEqual([['2, 4', false], ['2, 3', true]]);
+        const correct = [...modal.querySelectorAll('.stats-table tbody tr.correct th')].map(th => th.textContent);
+        expect(correct).toEqual(['✓ 2', '✓ 3']);
     });
 
     test('a correct answer inferred without question data uses the quiz order', () => {

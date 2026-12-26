@@ -13,9 +13,12 @@ import {
     resolveCorrectAnswerLabel,
     normalizeAnswerRecord,
     isPollAt,
-    getGradedQuestionIndices,
     getOverallSuccessRate
 } from './answer-format.js';
+import { analyzeItems, compareSessions, MIN_ANSWERS } from './item-analysis.js';
+
+/** Seconds the server gives a question without its own limit (game-session-service.js) */
+const DEFAULT_TIME_LIMIT = 20;
 
 /**
  * Calculate comprehensive question analytics for identifying problematic questions
@@ -28,29 +31,35 @@ export function calculateQuestionAnalytics(result) {
     }
 
     const analytics = [];
+    const items = analyzeItems(result);
 
     result.questions.forEach((question, qIndex) => {
+        const item = items[qIndex];
         const questionAnalysis = {
+            // Who was asked, success rate with its interval, options, discrimination
+            ...item,
             questionNumber: qIndex + 1,
             text: question.text || question.question || `Question ${qIndex + 1}`,
             type: question.type || 'multiple-choice',
             difficulty: question.difficulty || 'medium',
             correctAnswerLabel: resolveCorrectAnswerLabel(question),
             isPoll: isPollAt(result, qIndex),
+            timeLimit: question.timeLimit || DEFAULT_TIME_LIMIT,
 
             // Performance metrics
-            totalResponses: 0,
-            correctResponses: 0,
+            totalResponses: item.answered,
+            correctResponses: item.correct,
             timedResponses: 0,
             averageTime: 0,
             totalTime: 0,
             averagePoints: 0,
             totalPoints: 0,
 
-            // Analysis metrics
-            successRate: 0,
-            timeEfficiency: 0,
-            unanswered: false,
+            // Analysis metrics. Without a rate (a poll, a question nobody was
+            // asked) this stays numerically 0 so that every `.toFixed()` display
+            // site keeps working; readers branch on hasSuccessRate().
+            successRate: item.successRate ?? 0,
+            unanswered: item.answered === 0 && item.successRate === null,
             strugglingPlayers: [],
             commonWrongAnswers: {},
 
@@ -64,7 +73,6 @@ export function calculateQuestionAnalytics(result) {
             const answer = normalizeAnswerRecord(player.answers?.[qIndex]);
             if (!answer) return;
 
-            questionAnalysis.totalResponses++;
             questionAnalysis.totalPoints += answer.points;
 
             // A record without timing would otherwise report an artificial 0s
@@ -78,10 +86,7 @@ export function calculateQuestionAnalytics(result) {
             // correct response and never lands in the "struggling" bucket.
             if (questionAnalysis.isPoll) return;
 
-            if (answer.isCorrect) {
-                questionAnalysis.correctResponses++;
-                return;
-            }
+            if (answer.isCorrect) return;
 
             const label = formatAnswerLabel(answer.value, question);
             questionAnalysis.strugglingPlayers.push({
@@ -94,27 +99,16 @@ export function calculateQuestionAnalytics(result) {
                 (questionAnalysis.commonWrongAnswers[label] || 0) + 1;
         });
 
-        // Calculate derived metrics
-        if (questionAnalysis.isPoll) {
-            // A poll has no success rate. It stays numerically 0 so every
-            // `.toFixed()` display site keeps working; readers must branch on
-            // `isPoll` (as flagProblematicQuestion and the summaries below do)
-            // rather than believe the 0.
-            questionAnalysis.successRate = 0;
-            questionAnalysis.averagePoints = 0;
-            questionAnalysis.unanswered = questionAnalysis.totalResponses === 0;
-        } else if (questionAnalysis.totalResponses > 0) {
-            questionAnalysis.successRate = (questionAnalysis.correctResponses / questionAnalysis.totalResponses) * 100;
-            questionAnalysis.averagePoints = questionAnalysis.totalPoints / questionAnalysis.totalResponses;
-        } else {
-            questionAnalysis.unanswered = true;
+        if (!questionAnalysis.isPoll && item.answered > 0) {
+            questionAnalysis.averagePoints = questionAnalysis.totalPoints / item.answered;
         }
-
         if (questionAnalysis.timedResponses > 0) {
             questionAnalysis.averageTime = questionAnalysis.totalTime / questionAnalysis.timedResponses;
-            if (!questionAnalysis.isPoll) {
-                questionAnalysis.timeEfficiency = questionAnalysis.successRate / Math.max(questionAnalysis.averageTime, 1);
-            }
+        }
+
+        if (item.betterOption !== null) {
+            const { count } = item.options.find(o => o.value === item.betterOption);
+            questionAnalysis.betterOption = { label: formatAnswerLabel(item.betterOption, question), count };
         }
 
         flagProblematicQuestion(questionAnalysis);
@@ -129,32 +123,33 @@ export function calculateQuestionAnalytics(result) {
  * @param {Object} analysis - Question analysis object to evaluate
  */
 function flagProblematicQuestion(analysis) {
-    // A poll has no right answer, so no accuracy-based flag can apply to it.
-    if (analysis.isPoll) {
-        analysis.problemFlags = [];
-        analysis.isPotentiallyProblematic = false;
-        return;
-    }
-
-    // A question nobody answered carries no evidence about its quality; a 0%
-    // success rate here means "no data", not "knowledge gap".
-    if (analysis.totalResponses === 0) {
-        analysis.problemFlags = [];
-        analysis.isPotentiallyProblematic = false;
-        return;
-    }
+    // A poll has no right answer, and a handful of students is no evidence.
+    if (analysis.isPoll || analysis.asked < MIN_ANSWERS) return;
 
     const flags = [];
 
-    // Low success rate (knowledge gap)
-    if (analysis.successRate < 40) {
+    if (analysis.betterOption) {
+        const { count, label } = analysis.betterOption;
+        flags.push({
+            type: 'check_key',
+            severity: 'high',
+            message: getTranslation('analytics_flag_check_key', [count, label])
+        });
+        analysis.isPotentiallyProblematic = true;
+    }
+
+    // Low success rate (knowledge gap). Guessing alone gives 50% on true/false,
+    // so the limits stay above the chance level.
+    const chance = analysis.chance ?? 0;
+    const lowLimit = Math.max(40, chance + 10);
+    if (analysis.successRate < lowLimit) {
         flags.push({
             type: 'low_success',
             severity: 'high',
             message: getTranslation('analytics_flag_low_success', [analysis.successRate.toFixed(1)])
         });
         analysis.isPotentiallyProblematic = true;
-    } else if (analysis.successRate < 60) {
+    } else if (analysis.successRate < Math.max(60, chance + 25)) {
         flags.push({
             type: 'moderate_success',
             severity: 'medium',
@@ -162,10 +157,12 @@ function flagProblematicQuestion(analysis) {
         });
     }
 
-    // Timing flags need timing data.
+    // Timing flags need timing data. Slow and quick are relative to the time
+    // limit: more than 3/4 of it, less than 2/5 of it.
     if (analysis.timedResponses > 0) {
+        const timeShare = analysis.averageTime / analysis.timeLimit;
         // High time with low success (conceptual difficulty)
-        if (analysis.averageTime > 15 && analysis.successRate < 50) {
+        if (timeShare > 0.75 && analysis.successRate < 50) {
             flags.push({
                 type: 'time_vs_success',
                 severity: 'high',
@@ -175,7 +172,7 @@ function flagProblematicQuestion(analysis) {
         }
 
         // Quick wrong answers (misconceptions)
-        if (analysis.averageTime < 8 && analysis.successRate < 70) {
+        if (timeShare < 0.4 && analysis.successRate < 70) {
             flags.push({
                 type: 'quick_wrong',
                 severity: 'medium',
@@ -190,7 +187,7 @@ function flagProblematicQuestion(analysis) {
         current[1] > (max[1] || 0) ? current : max, [null, 0]
     );
 
-    if (mostCommonWrong[0] !== null && mostCommonWrong[1] >= analysis.totalResponses * 0.4) {
+    if (!analysis.betterOption && mostCommonWrong[0] !== null && mostCommonWrong[1] >= analysis.totalResponses * 0.4) {
         flags.push({
             type: 'common_wrong_answer',
             severity: 'medium',
@@ -230,7 +227,9 @@ export function getQuizSummaryStats(questionAnalytics) {
     const summarize = (q) => q && {
         number: q.questionNumber,
         text: q.text,
-        successRate: q.successRate
+        successRate: q.successRate,
+        asked: q.asked,
+        answered: q.answered
     };
 
     return {
@@ -351,9 +350,16 @@ function renderExtremeInsight(titleKey, extreme) {
         <div class="insight-item">
             <h4>${getTranslation(titleKey)}</h4>
             <p><strong>Q${extreme.number}:</strong> ${escapeHtml(truncated)}</p>
-            <p>${getTranslation('analytics_success_rate')}: ${extreme.successRate.toFixed(1)}%</p>
+            <p>${getTranslation('analytics_success_rate')}: ${extreme.successRate.toFixed(1)}% (${getTranslation('analytics_answered_of', [extreme.answered, extreme.asked])})</p>
         </div>
     `;
+}
+
+/** The interval of a question's success rate, '' when it has none. */
+function renderRange({ interval }) {
+    if (!interval) return '';
+    const text = getTranslation('analytics_range', [interval.low.toFixed(0), interval.high.toFixed(0)]);
+    return `<span class="metric" title="${escapeHtml(getTranslation('analytics_range_hint'))}">${escapeHtml(text)}</span>`;
 }
 
 /**
@@ -379,7 +385,7 @@ export function createAnalyticsModal(result, analytics, summary, conceptData = n
     const problematicQuestions = analytics.filter(q => q.isPotentiallyProblematic);
     const flagsHtml = problematicQuestions.map(q =>
         `<div class="problem-question">
-            <strong>Q${q.questionNumber}:</strong> ${escapeHtml(q.text.substring(0, 60))}...
+            <strong>Q${q.questionNumber}:</strong> ${escapeHtml(q.text.length > 60 ? `${q.text.substring(0, 60)}...` : q.text)}
             <div class="problem-flags">
                 ${q.problemFlags.map(flag =>
         `<span class="flag ${flag.severity}">${escapeHtml(flag.message)}</span>`
@@ -450,7 +456,8 @@ export function createAnalyticsModal(result, analytics, summary, conceptData = n
                             <div class="question-metrics">
                                 ${q.unanswered ? `<span class="metric">${getTranslation('analytics_unanswered_note')}</span>` : `
                                     ${q.timedResponses > 0 ? `<span class="metric">${q.averageTime.toFixed(1)}s ${getTranslation('analytics_avg')}</span>` : ''}
-                                    <span class="metric">${q.totalResponses} ${getTranslation('analytics_responses')}</span>
+                                    <span class="metric">${getTranslation('analytics_answered_of', [q.answered, q.asked])}</span>
+                                    ${renderRange(q)}
                                     <span class="metric">${q.averagePoints.toFixed(0)} ${getTranslation('analytics_avg_points')}</span>
                                 `}
                             </div>
@@ -489,7 +496,7 @@ export function createAnalyticsModal(result, analytics, summary, conceptData = n
                 </div>
             </div>
 
-            ${conceptData?.hasConcepts ? buildConceptsTabContent(conceptData, result) : ''}
+            ${conceptData?.hasConcepts ? buildConceptsTabContent(conceptData) : ''}
 
             <div class="modal-footer">
                 <button class="btn secondary" data-action="close-analytics">${getTranslation('close')}</button>
@@ -506,17 +513,14 @@ export function createAnalyticsModal(result, analytics, summary, conceptData = n
 /**
  * Build HTML content for the Concepts tab
  * @param {Object} conceptData - Concept mastery data
- * @param {Object} result - Original quiz result
  * @returns {string} HTML string for concepts tab
  */
-function buildConceptsTabContent(conceptData, result) {
+function buildConceptsTabContent(conceptData) {
     const { concepts } = conceptData;
     const sortedConcepts = Object.values(concepts)
         .sort((a, b) => a.masteryRate - b.masteryRate);
 
-    // Generate dependencies and insights
-    const dependencies = inferConceptDependencies(conceptData, result);
-    const insights = generateConceptInsights(conceptData, dependencies);
+    const insights = generateConceptInsights(conceptData);
 
     // Build concept list HTML
     const conceptListHtml = sortedConcepts.map(concept => {
@@ -776,8 +780,9 @@ export function createQuestionDrilldownModal(questionAnalysis, question, playerA
         ? resolveCorrectAnswerLabel(question)
         : questionAnalysis.correctAnswerLabel || getTranslation('unknown');
 
-    // Build answer distribution data
+    // Build answer distribution data: per answer its count and recorded verdict
     const answerCounts = {};
+    const correctAnswers = new Set();
     const timeBuckets = { '0-5s': 0, '5-10s': 0, '10-15s': 0, '15-20s': 0, '20s+': 0 };
     let correctCount = 0;
     let incorrectCount = 0;
@@ -797,6 +802,7 @@ export function createQuestionDrilldownModal(questionAnalysis, question, playerA
         if (!isPoll && !pa.isPoll) {
             if (pa.isCorrect) {
                 correctCount++;
+                correctAnswers.add(answerKey);
             } else {
                 incorrectCount++;
             }
@@ -821,7 +827,7 @@ export function createQuestionDrilldownModal(questionAnalysis, question, playerA
     const answerDistHtml = sortedAnswers.map(([answer, count]) => {
         const percentage = responseTotal > 0 ? ((count / responseTotal) * 100).toFixed(1) : '0.0';
         // A poll bar is neither correct nor incorrect — it gets neutral styling
-        const isCorrect = !isPoll && answer === correctLabel;
+        const isCorrect = correctAnswers.has(answer);
         const barClass = isPoll ? 'neutral' : (isCorrect ? 'correct' : 'incorrect');
 
         return `
@@ -890,12 +896,15 @@ export function createQuestionDrilldownModal(questionAnalysis, question, playerA
                         </div>
                     ` : `
                         <div class="drilldown-stat">
-                            <div class="stat-value ${questionAnalysis.successRate >= 60 ? 'good' : 'poor'}">${questionAnalysis.successRate.toFixed(1)}%</div>
+                            ${hasSuccessRate(questionAnalysis)
+        ? `<div class="stat-value ${questionAnalysis.successRate >= 60 ? 'good' : 'poor'}">${questionAnalysis.successRate.toFixed(1)}%</div>`
+        : `<div class="stat-value">${getTranslation('analytics_unanswered')}</div>`}
                             <div class="stat-label">${getTranslation('analytics_success_rate')}</div>
+                            ${renderRange(questionAnalysis)}
                         </div>
                     `}
                     <div class="drilldown-stat">
-                        <div class="stat-value">${questionAnalysis.averageTime.toFixed(1)}s</div>
+                        <div class="stat-value">${timedCount > 0 ? `${questionAnalysis.averageTime.toFixed(1)}s` : '–'}</div>
                         <div class="stat-label">${getTranslation('analytics_avg_time')}</div>
                     </div>
                     ${isPoll ? '' : `
@@ -907,14 +916,24 @@ export function createQuestionDrilldownModal(questionAnalysis, question, playerA
                             <div class="stat-value incorrect">${incorrectCount}</div>
                             <div class="stat-label">${getTranslation('analytics_incorrect')}</div>
                         </div>
+                        <div class="drilldown-stat">
+                            <div class="stat-value">${questionAnalysis.asked - questionAnalysis.answered}</div>
+                            <div class="stat-label">${getTranslation('no_answer')}</div>
+                        </div>
+                        <div class="drilldown-stat" title="${escapeHtml(getTranslation('analytics_discrimination_hint'))}">
+                            ${questionAnalysis.discrimination === null
+        ? `<div class="stat-value no-data">${getTranslation('analytics_not_enough_data')}</div>`
+        : `<div class="stat-value">${questionAnalysis.discrimination.toFixed(2)}</div>`}
+                            <div class="stat-label">${getTranslation('analytics_discrimination')}</div>
+                        </div>
                     `}
                 </div>
 
                 <div class="drilldown-section">
                     <h4>${getTranslation('analytics_answer_distribution')}</h4>
-                    <div class="answer-distribution">
-                        ${answerDistHtml}
-                    </div>
+                    ${questionAnalysis.options
+        ? renderOptionTable(questionAnalysis, question)
+        : `<div class="answer-distribution">${answerDistHtml}</div>`}
                 </div>
 
                 ${timedCount > 0 ? `
@@ -926,7 +945,7 @@ export function createQuestionDrilldownModal(questionAnalysis, question, playerA
                     </div>
                 ` : ''}
 
-                ${isPoll ? '' : `
+                ${isPoll || questionAnalysis.answered === 0 ? '' : `
                     <div class="drilldown-section">
                         <h4>${getTranslation('analytics_common_wrong')}</h4>
                         <div class="wrong-answers-list">
@@ -957,6 +976,44 @@ export function createQuestionDrilldownModal(questionAnalysis, question, playerA
 }
 
 /**
+ * Every option of a question with who chose it, the unchosen ones included
+ * @param {Object} analysis - Entry of calculateQuestionAnalytics()
+ * @param {Object} question - Question the options belong to
+ * @returns {string} HTML string
+ */
+function renderOptionTable({ options, asked, answered, isPoll }, question) {
+    const total = isPoll ? answered : asked;
+    const withRest = options.some(option => option.restMean !== null);
+    const row = (label, count, barClass, restMean) => {
+        const share = total > 0 ? (count / total) * 100 : 0;
+        return `
+            <tr class="${barClass}">
+                <th scope="row">${barClass === 'correct' ? '✓ ' : ''}${escapeHtml(label)}</th>
+                <td class="option-bar-cell"><div class="answer-bar-container"><div class="answer-bar ${barClass}" style="width: ${share}%;"></div></div></td>
+                <td>${count} (${share.toFixed(0)}%)</td>
+                ${withRest ? `<td>${restMean === null ? '–' : `${restMean.toFixed(0)}%`}</td>` : ''}
+            </tr>
+        `;
+    };
+
+    return `
+        <table class="stats-table">
+            <thead><tr>
+                <th></th>
+                <th class="option-bar-cell"></th>
+                <th>${getTranslation('analytics_students')}</th>
+                ${withRest ? `<th>${getTranslation('analytics_rest_score')}</th>` : ''}
+            </tr></thead>
+            <tbody>
+                ${options.map(({ value, count, isKey, restMean }) =>
+        row(formatAnswerLabel(value, question), count, isPoll ? 'neutral' : isKey ? 'correct' : 'incorrect', restMean)).join('')}
+                ${!isPoll && asked > answered ? row(getTranslation('no_answer'), asked - answered, 'neutral', null) : ''}
+            </tbody>
+        </table>
+    `;
+}
+
+/**
  * A question nobody reached and a poll have no success rate; their numeric
  * `successRate` of 0 must not be read as "everyone got it wrong".
  */
@@ -965,10 +1022,10 @@ function hasSuccessRate(analysis) {
 }
 
 /**
- * Create comparison line chart for multiple game sessions
- * Shows success rate trends over time per question
+ * Create the line chart of the success rate per session, on the questions that
+ * ran in all of them
  * @param {string} canvasId - Canvas element ID
- * @param {Array} sessionsData - Array of session analytics objects
+ * @param {Array} sessionsData - `sessions` from calculateComparativeMetrics()
  */
 export function createComparisonChart(canvasId, sessionsData) {
     const ctx = document.getElementById(canvasId);
@@ -980,69 +1037,28 @@ export function createComparisonChart(canvasId, sessionsData) {
         return null;
     }
 
-    // X-axis: session dates
-    const labels = sessionsData.map(s => {
-        const date = new Date(s.date);
-        return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
-    });
-
-    // Find common question count
-    const questionCounts = sessionsData.map(s => s.questionAnalytics?.length || 0);
-    const minQuestions = Math.min(...questionCounts);
-
-    // Create datasets for each question
-    const datasets = [];
     const theme = getChartTheme();
-    const colors = theme.categorical;
-
-    // Overall average dataset (always shown). A null draws a gap.
-    const avgData = sessionsData.map(s => s.overallSuccessRate);
-
-    // The average is the headline, so it reads as ink rather than as another
-    // categorical series (and stays visible when the theme flips).
-    datasets.push({
-        label: getTranslation('chart_overall_average'),
-        data: avgData,
-        borderColor: theme.text,
-        backgroundColor: theme.text,
-        borderWidth: 3,
-        tension: 0.3,
-        fill: false
-    });
-
-    // Per-question datasets (up to 5 for clarity)
-    for (let i = 0; i < Math.min(minQuestions, 5); i++) {
-        const questionData = sessionsData.map(s =>
-            hasSuccessRate(s.questionAnalytics[i]) ? s.questionAnalytics[i].successRate : null
-        );
-
-        datasets.push({
-            label: `Q${i + 1}`,
-            data: questionData,
-            borderColor: colors[i],
-            backgroundColor: colors[i],
-            borderWidth: 2,
-            tension: 0.3,
-            fill: false
-        });
-    }
-
     const options = baseChartOptions(theme, getTranslation('chart_success_rate_comparison'));
 
     return new Chart(ctx, {
         type: 'line',
         data: {
-            labels: labels,
-            datasets: datasets
+            labels: sessionsData.map(s =>
+                new Date(s.date).toLocaleDateString([], { month: 'short', day: 'numeric' })),
+            datasets: [{
+                label: getTranslation('chart_overall_average'),
+                data: sessionsData.map(s => s.successRate), // a null draws a gap
+                borderColor: theme.series,
+                backgroundColor: theme.series,
+                borderWidth: 3,
+                fill: false
+            }]
         },
         options: {
             ...options,
             plugins: {
                 ...options.plugins,
-                tooltip: {
-                    mode: 'index',
-                    intersect: false
-                }
+                legend: { display: false }
             },
             scales: {
                 y: themedScale(theme, {
@@ -1064,11 +1080,6 @@ export function createComparisonChart(canvasId, sessionsData) {
                         text: getTranslation('chart_session_date')
                     }
                 })
-            },
-            interaction: {
-                mode: 'nearest',
-                axis: 'x',
-                intersect: false
             }
         }
     });
@@ -1077,75 +1088,31 @@ export function createComparisonChart(canvasId, sessionsData) {
 /**
  * Calculate comparative metrics across multiple game sessions
  * @param {Array} resultsArray - Array of full result objects for same quiz
- * @returns {Object} Comparative metrics object
+ * @returns {Object|null} The comparison from compareSessions(), plus the sessions
+ *          (oldest first) and their counts
  */
 export function calculateComparativeMetrics(resultsArray) {
     if (!resultsArray || resultsArray.length < 2) {
         return null;
     }
 
-    const sessions = resultsArray.map(result => {
-        const analytics = calculateQuestionAnalytics(result);
-        const summary = getQuizSummaryStats(analytics);
-
-        return {
-            date: result.saved,
-            filename: result.filename,
-            participantCount: result.results?.length || 0,
-            questionAnalytics: analytics,
-            summary: summary,
-            // From the answers, not the summary: older files have no question data.
-            // Null when nothing was graded.
-            overallSuccessRate: getGradedQuestionIndices(result).length > 0 ? getOverallSuccessRate(result) : null
-        };
-    });
-
-    // Sort by date
-    sessions.sort((a, b) => new Date(a.date) - new Date(b.date));
-
-    // Calculate trends
-    const firstSession = sessions[0];
-    const lastSession = sessions[sessions.length - 1];
-    const bothGraded = firstSession.overallSuccessRate !== null && lastSession.overallSuccessRate !== null;
-    const overallTrend = bothGraded ? lastSession.overallSuccessRate - firstSession.overallSuccessRate : 0;
-
-    // Per-question trends
-    const questionCount = Math.min(
-        ...sessions.map(s => s.questionAnalytics?.length || 0)
-    );
-
-    const questionTrends = [];
-    for (let i = 0; i < questionCount; i++) {
-        const first = firstSession.questionAnalytics[i];
-        const last = lastSession.questionAnalytics[i];
-        if (!hasSuccessRate(first) || !hasSuccessRate(last)) continue;
-
-        const firstRate = first.successRate;
-        const lastRate = last.successRate;
-        questionTrends.push({
-            questionNumber: i + 1,
-            trend: lastRate - firstRate,
-            firstRate,
-            lastRate
-        });
-    }
-
-    // Find most improved and most declined questions
-    const sortedByTrend = [...questionTrends].sort((a, b) => b.trend - a.trend);
-    const mostImproved = sortedByTrend[0];
-    const mostDeclined = sortedByTrend[sortedByTrend.length - 1];
+    const ordered = resultsArray
+        // The oldest files have no question data: nothing in them can be matched
+        .map(result => ({ ...result, questions: result.questions || [], results: result.results || [] }))
+        .sort((a, b) => new Date(a.saved) - new Date(b.saved));
+    const { sessionRates, ...comparison } = compareSessions(ordered);
+    const participants = ordered.map(result => result.results.length);
 
     return {
-        sessions,
-        sessionCount: sessions.length,
-        overallTrend,
-        trendDirection: overallTrend > 2 ? 'improving' : overallTrend < -2 ? 'declining' : 'stable',
-        questionTrends,
-        mostImproved: mostImproved?.trend > 0 ? mostImproved : null,
-        mostDeclined: mostDeclined?.trend < 0 ? mostDeclined : null,
-        averageParticipants: Math.round(
-            sessions.reduce((sum, s) => sum + s.participantCount, 0) / sessions.length
-        )
+        ...comparison,
+        sessions: ordered.map((result, i) => ({
+            date: result.saved,
+            filename: result.filename,
+            participantCount: participants[i],
+            successRate: sessionRates[i]
+        })),
+        sessionCount: ordered.length,
+        averageParticipants: Math.round(participants.reduce((sum, n) => sum + n, 0) / ordered.length)
     };
 }
 
@@ -1164,54 +1131,40 @@ export function calculateConceptMastery(result) {
     }
 
     const conceptStats = {};
+    const items = analyzeItems(result);
 
     // Analyze each question's performance by concept
     result.questions.forEach((question, qIndex) => {
-        const concepts = question.concepts || [];
-        if (concepts.length === 0) return;
-        // Poll questions carry no verdict; mastery cannot be measured from them
-        if (question.isPoll === true) return;
+        const { successRate, asked, answered, correct } = items[qIndex];
+        // Mastery cannot be measured from a poll or a question nobody was asked
+        if (successRate === null) return;
 
-        // Get performance data for this question
-        let correct = 0;
-        let total = 0;
-        let totalTime = 0;
+        const totalTime = result.results.reduce((sum, player) =>
+            sum + (normalizeAnswerRecord(player.answers?.[qIndex])?.timeMs || 0) / 1000, 0);
 
-        result.results.forEach(player => {
-            const answer = player.answers && player.answers[qIndex];
-            if (answer) {
-                total++;
-                if (answer.isCorrect) correct++;
-                totalTime += (answer.timeMs || 0) / 1000;
-            }
-        });
-
-        // Attribute to each concept
-        concepts.forEach(concept => {
-            if (!conceptStats[concept]) {
-                conceptStats[concept] = {
-                    name: concept,
-                    questionCount: 0,
-                    totalResponses: 0,
-                    correctResponses: 0,
-                    totalTime: 0,
-                    questionIndices: []
-                };
-            }
-
-            conceptStats[concept].questionCount++;
-            conceptStats[concept].totalResponses += total;
-            conceptStats[concept].correctResponses += correct;
-            conceptStats[concept].totalTime += totalTime;
-            conceptStats[concept].questionIndices.push(qIndex);
+        (question.concepts || []).forEach(concept => {
+            conceptStats[concept] ??= {
+                name: concept,
+                questionCount: 0,
+                totalAsked: 0,
+                totalResponses: 0,
+                correctResponses: 0,
+                totalTime: 0,
+                questionIndices: []
+            };
+            const stats = conceptStats[concept];
+            stats.questionCount++;
+            stats.totalAsked += asked;
+            stats.totalResponses += answered;
+            stats.correctResponses += correct;
+            stats.totalTime += totalTime;
+            stats.questionIndices.push(qIndex);
         });
     });
 
     // Calculate derived metrics for each concept
     Object.values(conceptStats).forEach(concept => {
-        concept.masteryRate = concept.totalResponses > 0
-            ? (concept.correctResponses / concept.totalResponses) * 100
-            : 0;
+        concept.masteryRate = concept.correctResponses / concept.totalAsked * 100;
         concept.averageTime = concept.totalResponses > 0
             ? concept.totalTime / concept.totalResponses
             : 0;
@@ -1249,98 +1202,11 @@ function getMasteryIcon(rate) {
 }
 
 /**
- * Infer concept dependencies based on co-occurrence patterns
- * Uses correlation between concept performance to suggest dependencies
- * @param {Object} conceptMastery - Concept mastery data
- * @param {Object} result - Original quiz result
- * @returns {Array} Array of dependency insights
- */
-export function inferConceptDependencies(conceptMastery, result) {
-    const { concepts } = conceptMastery;
-    const conceptNames = Object.keys(concepts);
-    const dependencies = [];
-
-    if (conceptNames.length < 2) return dependencies;
-
-    // Build per-player performance matrix for each concept
-    const playerConceptPerformance = {};
-
-    result.results.forEach((player, playerIdx) => {
-        playerConceptPerformance[playerIdx] = {};
-
-        conceptNames.forEach(concept => {
-            const conceptData = concepts[concept];
-            let correct = 0;
-            let total = 0;
-
-            conceptData.questionIndices.forEach(qIdx => {
-                const answer = player.answers && player.answers[qIdx];
-                if (answer) {
-                    total++;
-                    if (answer.isCorrect) correct++;
-                }
-            });
-
-            playerConceptPerformance[playerIdx][concept] = total > 0 ? correct / total : null;
-        });
-    });
-
-    // Find correlations between concept pairs
-    for (let i = 0; i < conceptNames.length; i++) {
-        for (let j = i + 1; j < conceptNames.length; j++) {
-            const conceptA = conceptNames[i];
-            const conceptB = conceptNames[j];
-            const statsA = concepts[conceptA];
-            const statsB = concepts[conceptB];
-
-            // Skip if both are well-mastered or both are weak
-            if ((statsA.masteryRate >= 70 && statsB.masteryRate >= 70) ||
-                (statsA.masteryRate < 40 && statsB.masteryRate < 40)) {
-                continue;
-            }
-
-            // Check correlation: when one is weak, is the other also weak?
-            let bothWeak = 0;
-            let validPairs = 0;
-
-            Object.values(playerConceptPerformance).forEach(playerPerf => {
-                const perfA = playerPerf[conceptA];
-                const perfB = playerPerf[conceptB];
-
-                if (perfA !== null && perfB !== null) {
-                    validPairs++;
-                    if (perfA < 0.5 && perfB < 0.5) bothWeak++;
-                }
-            });
-
-            // If significant correlation found
-            if (validPairs >= 3 && bothWeak / validPairs > 0.4) {
-                // Determine which is likely foundational (lower mastery often = foundational gap)
-                const weaker = statsA.masteryRate < statsB.masteryRate ? conceptA : conceptB;
-                const stronger = weaker === conceptA ? conceptB : conceptA;
-
-                dependencies.push({
-                    type: 'correlation',
-                    foundational: weaker,
-                    dependent: stronger,
-                    confidence: (bothWeak / validPairs * 100).toFixed(0),
-                    message: getTranslation('analytics_dependency_suggestion', [weaker, stronger]),
-                    severity: statsA.masteryRate < 50 || statsB.masteryRate < 50 ? 'high' : 'medium'
-                });
-            }
-        }
-    }
-
-    return dependencies;
-}
-
-/**
  * Generate study insights based on concept mastery data
  * @param {Object} conceptMastery - Concept mastery data
- * @param {Array} dependencies - Inferred dependencies
  * @returns {Array} Array of insight objects
  */
-export function generateConceptInsights(conceptMastery, dependencies) {
+export function generateConceptInsights(conceptMastery) {
     const { concepts } = conceptMastery;
     const insights = [];
 
@@ -1371,16 +1237,6 @@ export function generateConceptInsights(conceptMastery, dependencies) {
             severity: 'success'
         });
     }
-
-    // Add dependency insights
-    dependencies.forEach(dep => {
-        insights.push({
-            type: 'dependency',
-            title: getTranslation('analytics_study_suggestion'),
-            message: dep.message,
-            severity: dep.severity
-        });
-    });
 
     return insights;
 }

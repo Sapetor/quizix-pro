@@ -770,7 +770,6 @@ export default {
     analytics_flag_common_wrong: '{0} students chose "{1}" - potentially misleading option',
     analytics_concepts_need_work: '{0} concept(s) need improvement',
     analytics_concepts_mastered: '{0} concept(s) mastered',
-    analytics_dependency_suggestion: 'Strengthen "{0}" to improve "{1}"',
     export_csv_btn: 'Export CSV',
     export_pdf_btn: 'Export PDF',
     export_excel_btn: 'Export Excel',
@@ -791,14 +790,9 @@ export default {
     compare_selected: 'Compare Selected',
     compare_min_sessions: 'Please select at least 2 sessions',
     compare_max_sessions: 'Maximum 5 sessions can be compared',
-    compare_most_improved: 'Most Improved',
-    compare_needs_attention: 'Needs Attention',
     compare_avg_participants: 'Avg. Participants',
-    compare_key_insights: 'Key Insights',
-    compare_stable_performance: 'Stable performance across sessions',
     compare_improving: 'Improving',
     compare_declining: 'Declining',
-    compare_stable: 'Stable',
 
     // AI Generator Additional
     ai_question_updated: 'Question updated',
@@ -990,7 +984,6 @@ export default {
     analytics_study_suggestions: 'Study Suggestions',
     analytics_focus_areas: 'Focus Areas',
     analytics_strong_areas: 'Strong Areas',
-    analytics_study_suggestion: 'Study Suggestion',
 
     // Chart titles
     chart_success_rate_by_question: 'Success Rate by Question',
@@ -1031,9 +1024,6 @@ export default {
 
     // Comparison PDF export strings
     export_avg_participants: 'Average Participants',
-    export_improving: 'Improving',
-    export_declining: 'Declining',
-    export_stable: 'Stable',
     export_session_details: 'Session Details',
     export_question_trends: 'Question Performance Trends',
     export_session_label: 'Session {0}',
@@ -1317,5 +1307,26 @@ export default {
     ai_ollama_no_model: 'Ollama does not have the model {0}. Download it or choose another one.',
     error_ollama_connect: 'Ollama cannot be reached. Start Ollama and try again.',
     error_ollama_disabled: 'Ollama is disabled on this server.',
-    ai_key_not_saved: 'The API key could not be saved. Try again.'
+    ai_key_not_saved: 'The API key could not be saved. Try again.',
+    analytics_range: 'likely range {0}–{1}%',
+    analytics_range_hint: 'In a larger group of similar students, the rate would probably fall in this range (95% interval).',
+    analytics_answered_of: '{0} of {1} answered',
+    analytics_discrimination: 'Discrimination',
+    analytics_discrimination_hint: 'Link between this question and the score on the rest of the quiz, from -1 to 1. Positive: students who do well on the rest also do better here. Near 0 or negative: review the question.',
+    analytics_not_enough_data: 'Not enough data',
+    analytics_rest_score: 'Avg. on the other questions',
+    analytics_flag_check_key: 'Check the answer key: {0} students chose "{1}" and did better on the other questions',
+    compare_unclear: 'No clear change',
+    compare_change_range: '{0} points (likely between {1} and {2})',
+    compare_matched: '{0} of {1} questions compared: those asked in every session with the same text, options and correct answer. Polls are left out.',
+    compare_clear_note: 'Bold: a change larger than chance would explain (99% interval).',
+    compare_first_session: 'First session',
+    compare_last_session: 'Last session',
+    compare_change: 'Change',
+    export_format_analytics: 'By question',
+    export_format_analytics_desc: 'Success rate, times and common mistakes for each question',
+    export_format_simple: 'By student',
+    export_format_simple_desc: 'The answers of each student',
+    export_format_responses: 'For further analysis',
+    export_format_responses_desc: 'One row per student and question, with exact times and unanswered questions, for a spreadsheet, R or Python'
 };

@@ -31,8 +31,6 @@ code but not reproduced.
 - [ ] **Gemini and OpenAI requests** for the models of December 2026 have been
   tested with mocked responses only. Claude Haiku 5.5 was tested for real on
   2026-12-25.
-- [ ] **Unreached questions in the analytics:** the drill-down shows 0.0% and
-  concept mastery shows 0%.
 
 ## From the 2026-10-02 pending-review session
 
