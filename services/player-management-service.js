@@ -516,9 +516,10 @@ class PlayerManagementService {
             if (player.sessionToken === sessionToken && player.disconnected) {
                 // Keep the whole record for the final leaderboard, the results and
                 // a later join from the same device (see _findResumablePlayer).
-                // A timer from a finished game can expire in the rematch lobby,
-                // where there is no score to keep and the name must stay free.
-                if (game.gameState !== 'lobby') {
+                // Without a question on screen (dropped in the lobby, or a timer
+                // from a finished game that expires in the rematch lobby) there is
+                // no score to keep and the name must stay free.
+                if (player.shown?.length > 0) {
                     player.removedAt = Date.now();
                     game.removedPlayers.push(player);
                 }

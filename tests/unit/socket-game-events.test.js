@@ -302,7 +302,7 @@ describe('game-events: rematch-game', () => {
         expect(Date.now() - game.createdAt).toBeLessThan(60 * 1000);
         const reset = findEmit(io.toEmits, 'game-reset');
         expect(reset.room).toBe('game-123456');
-        expect(reset.data.players).toEqual([{ id: 'p1', name: 'Al' }]);
+        expect(reset.data.players).toEqual([{ id: 'p1', name: 'Al', disconnected: false }]);
     });
 
     it('errors when no game is found', () => {

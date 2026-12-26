@@ -550,6 +550,32 @@ describe('connection lost in the lobby', () => {
             expect((await savedResults()).results.map(r => r.name)).toEqual(['Bo']);
         });
 
+    it('frees the name of a student who never came back after the start', () => {
+        const { startQuestion, connect, join } = dropped();
+        startQuestion(0);
+        jest.advanceTimersByTime(GRACE);
+        const other = connect('other');
+        join(other, 'Al', crypto.randomUUID());
+        expect(last(other, 'player-joined')).toMatchObject({ playerName: 'Al' });
+    });
+
+    it('a rematch drops students whose time ran out after the game, and marks those still in time', () => {
+        const { options, gameSessionService, game, io, connect, join, startQuestion } = dropped();
+        const host = createFakeSocket('host-sock');
+        registerGameEvents(io, host, options);
+        const p3 = connect('p3');
+        join(p3, 'Cy', crypto.randomUUID());
+        startQuestion(0);
+        game.resultsSaved = true; // no results write leaking into the next test
+        gameSessionService.endGame(game, io);
+        jest.advanceTimersByTime(GRACE);
+        p3.handlers['disconnect']();
+        host.handlers['rematch-game']();
+        const roster = io.toEmits.filter(e => e.event === 'game-reset').pop().data.players;
+        expect(roster.map(p => [p.name, p.disconnected])).toEqual([['Bo', false], ['Cy', true]]);
+        expect(names(game)).toEqual(['Bo', 'Cy']);
+    });
+
     it('leaves no timer behind when the host closes the lobby', () => {
         const { game, io, playerManagementService } = dropped();
         expect(playerManagementService.disconnectTimers.size).toBe(1);

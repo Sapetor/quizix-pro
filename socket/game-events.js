@@ -248,10 +248,19 @@ function registerGameEvents(io, socket, options) {
             game.reset();
             game.createdAt = Date.now();
 
+            // A grace period that ran out after the game ended kept the player for
+            // the final results. No timer is left to remove them from the lobby.
+            for (const p of [...game.players.values()]) {
+                if (p.disconnected && !playerManagementService.disconnectTimers.has(p.sessionToken)) {
+                    game.removePlayer(p.id);
+                }
+            }
+
             // Get current player list for the lobby
             const playerList = Array.from(game.players.values()).map(p => ({
                 id: p.id,
-                name: p.name
+                name: p.name,
+                disconnected: p.disconnected || false
             }));
 
             // Notify all clients in the game room that game has been reset
