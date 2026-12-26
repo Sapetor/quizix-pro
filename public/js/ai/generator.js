@@ -9,7 +9,7 @@
  */
 
 import { logger, AI, TIMING } from '../core/config.js';
-import { translationManager } from '../utils/translation-manager.js';
+import { translationManager, getTranslation } from '../utils/translation-manager.js';
 import { secureStorage } from '../services/secure-storage-service.js';
 import { APIHelper } from '../utils/api-helper.js';
 import { unifiedErrorHandler as errorHandler } from '../utils/unified-error-handler.js';
@@ -165,7 +165,7 @@ export class AIQuestionGenerator {
             }, {
                 errorType: errorHandler.errorTypes.SYSTEM,
                 context: 'api-key-storage',
-                userMessage: 'Failed to save API key securely. Please try again.',
+                userMessage: getTranslation('ai_key_not_saved'),
                 retryable: false
             });
         };
@@ -187,11 +187,9 @@ export class AIQuestionGenerator {
         }
 
         for (const provider of ['claude', 'gemini']) {
-            const { models } = aiProviderService.getProviderConfig(provider);
-            const select = dom.get(`${provider}-model`);
-            select?.replaceChildren(...models.map(({ id, name }) => new window.Option(name, id)));
-            select?.addEventListener('change', this.eventHandlers.cloudModelChange);
+            dom.get(`${provider}-model`)?.addEventListener('change', this.eventHandlers.cloudModelChange);
         }
+        this.fillCloudModelMenus();
 
         this.eventHandlers.ollamaSaveConfig = () => this.uiHelpers.saveOllamaConfig();
         const ollamaSaveBtn = document.getElementById('ollama-save-config');
@@ -343,33 +341,33 @@ export class AIQuestionGenerator {
             logger.debug('Selected question types:', selectedTypes);
 
             if (!provider) {
-                this.showSimpleErrorPopup('No AI Provider Selected', 'Please select an AI provider to generate questions.\n\nAvailable options:\n- OpenAI (paid)\n- Claude (paid)\n- Gemini (paid)\n- Ollama (free, local)', '\uD83E\uDD16');
+                this.showSimpleErrorPopup(getTranslation('ai_no_provider_title'), getTranslation('ai_no_provider_text'), '\uD83E\uDD16');
                 this.isGenerating = false;
                 return;
             }
 
             if (!content) {
-                this.showSimpleErrorPopup('No Content Provided', 'Please enter source content for question generation.\n\nYou can provide:\n- Text passages to create questions about\n- Topics you want questions on\n- Educational content to quiz students about\n- Any material you want to turn into quiz questions', '\uD83D\uDCDD');
+                this.showSimpleErrorPopup(getTranslation('ai_no_content_title'), getTranslation('ai_no_content_text'), '\uD83D\uDCDD');
                 this.isGenerating = false;
                 return;
             }
 
             if (selectedTypes.length === 0) {
-                this.showSimpleErrorPopup('No Question Types Selected', 'Please select at least one question type to generate.\n\nAvailable types:\n- Multiple Choice (4 options, 1 correct)\n- True/False (factual statements)\n- Multiple Correct (select all that apply)\n- Numeric (number-based answers)\n- Ordering (arrange items in sequence)');
+                this.showSimpleErrorPopup(getTranslation('ai_no_types_title'), getTranslation('ai_no_types_text'));
                 this.isGenerating = false;
                 return;
             }
 
             // Spreadsheet batches send their own, smaller count; Ollama has no limit
             if (questionCount > MAX_QUESTIONS_PER_REQUEST && !this.batchInfo && aiProviderService.requiresApiKey(provider)) {
-                this.showSimpleErrorPopup('Too Many Questions', `At most ${MAX_QUESTIONS_PER_REQUEST} questions can be generated at once.\n\nPlease enter a smaller number of questions and generate the rest in a second run.`);
+                this.showSimpleErrorPopup(getTranslation('ai_too_many_title'), getTranslation('ai_too_many_text', [MAX_QUESTIONS_PER_REQUEST]));
                 this.isGenerating = false;
                 return;
             }
 
         } catch (error) {
             logger.error('Validation error:', error);
-            this.showSimpleErrorPopup('Validation Error', `Form validation failed: ${error.message}\n\nPlease check your inputs and try again.`);
+            this.showSimpleErrorPopup(getTranslation('error'), getTranslation('ai_form_error', [error.message]));
             this.isGenerating = false;
             return;
         }
@@ -406,7 +404,7 @@ export class AIQuestionGenerator {
                     if (attempt > 1) {
                         const statusText = statusDiv?.querySelector('span');
                         if (statusText) {
-                            statusText.textContent = `Retry attempt ${attempt}/${maxRetries}...`;
+                            statusText.textContent = getTranslation('ai_retry_status', [attempt, maxRetries]);
                         }
                         logger.debug(`Retry attempt ${attempt}/${maxRetries}`);
                     }
@@ -443,7 +441,8 @@ export class AIQuestionGenerator {
                     }
 
                     if (attempt === maxRetries) {
-                        this.showSimpleErrorPopup('Generation Failed', `${providerError.message}\n\nPossible solutions:\n- Check your API key is correct\n- Verify your account has credits\n- Try with different content\n- Wait a moment and try again\n\n(Tried ${maxRetries} times)`);
+                        const reason = isJsonError ? getTranslation('ai_unreadable_reply') : providerError.message;
+                        this.showSimpleErrorPopup(getTranslation('manim_ai_failed'), getTranslation('ai_failed_text', [reason, maxRetries]));
                         return;
                     }
                 }
@@ -457,13 +456,13 @@ export class AIQuestionGenerator {
                 }
                 if (questions.length < questionCount) {
                     logger.warn(`Generated ${questions.length}/${questionCount} questions`);
-                    this.showSimpleErrorPopup('Partial Results', `The AI generated ${questions.length} out of ${questionCount} requested questions.\n\nTip: Try again or use shorter/simpler content for better results.`, '\u26A0\uFE0F');
+                    this.showSimpleErrorPopup(getTranslation('ai_partial_title'), getTranslation('ai_partial_text', [questions.length, questionCount]), '\u26A0\uFE0F');
                 }
                 this.questionPreview.showQuestionPreview(questions);
                 this.isGenerating = false;
             } else {
                 logger.debug('No questions generated');
-                this.showSimpleErrorPopup('No Questions Generated', 'The AI provider returned no questions.\n\nTry:\n- Providing more detailed content\n- Using different question types\n- Rephrasing your content\n- Checking if your content is suitable for quiz questions');
+                this.showSimpleErrorPopup(getTranslation('ai_none_title'), getTranslation('ai_none_text'));
             }
 
         } finally {
@@ -489,21 +488,9 @@ export class AIQuestionGenerator {
             return true;
         }
 
-        switch (error.status) {
-            case 400:
-            case 401:
-            case 403:
-                this.showApiKeyErrorPopup(provider, 'invalid', error.message);
-                return true;
-            case 402:
-                this.showApiKeyErrorPopup(provider, 'invalid', 'Account quota exceeded or billing issue - please check your account');
-                return true;
-            case 429:
-                this.showApiKeyErrorPopup(provider, 'network', 'Rate limit exceeded - please try again in a few minutes');
-                return true;
-            default:
-                return false;
-        }
+        if (![400, 401, 402, 403, 429].includes(error.status)) return false;
+        this.showApiKeyErrorPopup(provider, 'failed', error.message);
+        return true;
     }
 
     buildPrompt(content, questionCount, difficulty, selectedTypes) {
@@ -797,9 +784,21 @@ export class AIQuestionGenerator {
         return 'data:image/svg+xml;base64,' + encoded;
     }
 
+    /** List the Claude and Gemini models in the current language, keeping the choice */
+    fillCloudModelMenus() {
+        for (const provider of ['claude', 'gemini']) {
+            const select = dom.get(`${provider}-model`);
+            if (!select) continue;
+            const chosen = select.value;
+            select.replaceChildren(...aiProviderService.getModelChoices(provider).map(({ id, name }) => new window.Option(name, id)));
+            if (chosen) select.value = chosen;
+        }
+    }
+
     async openModal() {
         const modal = getModal('ai-generator-modal');
         if (modal) {
+            this.fillCloudModelMenus();
             openModal(modal, { lockScroll: false });
 
             const providerSelect = dom.get('ai-provider');
@@ -815,7 +814,7 @@ export class AIQuestionGenerator {
             const apiKeyInput = dom.get('ai-api-key');
             if (apiKeyInput) {
                 apiKeyInput.value = '';
-                apiKeyInput.placeholder = 'Enter your API key';
+                apiKeyInput.placeholder = getTranslation('enter_api_key_placeholder');
             }
 
             const modelSelection = dom.get('model-selection');
@@ -864,33 +863,23 @@ export class AIQuestionGenerator {
         }
     }
 
-    showApiKeyErrorPopup(provider, errorType = 'missing', specificMessage = '') {
-        logger.debug('showApiKeyErrorPopup called', { provider, errorType, specificMessage });
+    /**
+     * @param {string} provider - Provider key
+     * @param {string} errorType - 'missing' (key), 'signin', or 'failed' with the message to show
+     * @param {string} [message] - Translated message of a failed request
+     */
+    showApiKeyErrorPopup(provider, errorType, message) {
+        logger.debug('showApiKeyErrorPopup called', { provider, errorType, message });
 
-        const providerName = aiProviderService.getProviderName(provider);
-        let title, message, icon;
-
-        if (specificMessage) {
-            title = `${providerName} Error`;
-            message = specificMessage;
-            icon = '\u274C';
-        } else if (errorType === 'missing') {
-            title = 'API Key Required';
-            message = `Please enter your API key for ${providerName}`;
-            icon = '\uD83D\uDD11';
+        const name = aiProviderService.getProviderName(provider);
+        if (errorType === 'missing') {
+            this.showSimpleErrorPopup(getTranslation('ai_key_required_title'), getTranslation('ai_key_required_text', [name]), '\uD83D\uDD11');
         } else if (errorType === 'signin') {
-            title = 'Sign In Required';
-            message = aiProviderService.requiresApiKey(provider)
-                ? `Sign in to use the server's key for ${providerName}, or enter your own API key.`
-                : `Sign in to use ${providerName} on this server.`;
-            icon = '\uD83D\uDD11';
+            const key = aiProviderService.requiresApiKey(provider) ? 'ai_signin_or_key_text' : 'ai_signin_text';
+            this.showSimpleErrorPopup(getTranslation('ai_signin_title'), getTranslation(key, [name]), '\uD83D\uDD11');
         } else {
-            title = `${providerName} Error`;
-            message = `There was an issue with ${providerName}. Please check your API key.`;
-            icon = '\u274C';
+            this.showSimpleErrorPopup(getTranslation('ai_provider_error_title', [name]), message);
         }
-
-        this.showSimpleErrorPopup(title, message, icon);
     }
 
     showSimpleErrorPopup(title, message, icon) {

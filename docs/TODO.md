@@ -20,29 +20,19 @@ findings from that sweep._
 Seen while fixing the 27 findings and left open. "Read" means found in the
 code but not reproduced.
 
+- [ ] **Consensus mode is frozen** (user decision, 2026-12-26: never used in a
+  class so far). No work on it until the user asks.
 - [ ] **Consensus mode with multiple-correct, ordering and numeric questions.**
   Players can lock only one option, which scores 0 points; numeric questions
   show no proposals at all. Block these types, warn the host, or build support.
 - [ ] **Host network dropped silently.** The server sees the old host socket as
   connected until the ping timeout, so a new game created before that does not
   get the players.
-- [ ] **Claude, Gemini and OpenAI requests** for the models of December 2026 have
-  been tested with mocked responses only.
-- [ ] **Untranslated texts** in the AI generator popups, batch messages and cloud
-  model menus ("Recommended", "Most Capable"), and
-  the message keys `error_question_ended`, `error_openai_api`,
-  `error_openai_connect`, `error_invalid_api_key`, `error_api_forbidden`,
-  `error_api_quota_exceeded` and `error_claude_api`.
-- [ ] **Excel rows whose correct answer matches no option** depend on the AI
-  leaving the answer out. Removing them before sending would be safer.
-- [ ] **Empty 200 replies** from Ollama still give an unreadable error.
-- [ ] **50-50 after a reload** in the same question: the hidden options are
-  visible again (read).
-- [ ] **Polls in practice mode** count against the final accuracy (read).
+- [ ] **Gemini and OpenAI requests** for the models of December 2026 have been
+  tested with mocked responses only. Claude Haiku 5.5 was tested for real on
+  2026-12-25.
 - [ ] **Unreached questions in the analytics:** the drill-down shows 0.0% and
   concept mastery shows 0%.
-- [ ] **Live tolerance 0** is replaced by the default in the live numeric
-  statistics (`question-type-service.js`, `buildStatistics`; read).
 
 ## From the 2026-10-02 pending-review session
 

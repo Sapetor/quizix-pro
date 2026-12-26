@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  *
  * AI question generator, driven through its DOM: real generator, helpers, Excel
- * parser and provider service. Only the network, the key store, translations
+ * parser, provider service and English texts. Only the network, the key store
  * and toasts are replaced.
  */
 
@@ -28,6 +28,9 @@ beforeAll(() => {
     window.XLSX = XLSX;
     ({ AIQuestionGenerator } = require('../../public/js/ai/generator.js'));
     ({ dom } = require('../../public/js/utils/dom.js'));
+    const { translationManager } = require('../../public/js/utils/translation-manager.js');
+    translationManager.loadedTranslations.set('en', require('../../public/js/utils/translations/en.js').default);
+    translationManager.currentLanguage = 'en';
     ({ toastNotifications } = require('../../public/js/utils/toast-notifications.js'));
 });
 
@@ -328,7 +331,7 @@ describe('provider errors', () => {
         await generate();
 
         expect(requests).toHaveLength(1);
-        expect(popup()).toContain('Rate limit exceeded');
+        expect(popup()).toMatch(/rate limit reached|Too many requests/);
 
         // One popup, so closing it gives the page its scrolling back
         byId('simple-error-ok').click();
@@ -342,7 +345,7 @@ describe('provider errors', () => {
         respond = () => reply(200, { candidates: [{ content: { role: 'model' }, finishReason: 'MAX_TOKENS' }] });
         await generate();
 
-        expect(popup()).toContain('No content received from Gemini API');
+        expect(popup()).toContain('Gemini sent an empty reply');
     });
 
     test('a spreadsheet batch shows the error of the server', async () => {
@@ -448,7 +451,40 @@ describe('ollama', () => {
         await generate();
 
         expect(quizManager.added).toEqual([]);
-        expect(byId('simple-error-modal').textContent).toContain('Generation Failed');
+        expect(byId('simple-error-modal').textContent).toContain('The AI reply could not be read as questions.');
+    });
+
+    test.each([
+        ['an empty reply', () => reply(200, { response: '' }), 'Ollama sent an empty reply'],
+        ['a missing model', () => reply(404, { error: 'Ollama error: 404', messageKey: 'error_ollama_generate' }), 'Ollama does not have the model'],
+        ['a stopped Ollama', () => reply(500, { error: 'Failed to connect to Ollama', messageKey: 'error_ollama_connect' }), 'Start Ollama and try again']
+    ])('%s is explained', async (_name, answer, message) => {
+        type('A text about volcanoes');
+        respond = answer;
+        await generate();
+        expect(byId('simple-error-modal').textContent).toContain(message);
+    });
+});
+
+describe('another language', () => {
+    let translationManager;
+    beforeEach(() => {
+        ({ translationManager } = require('../../public/js/utils/translation-manager.js'));
+        translationManager.loadedTranslations.set('es', require('../../public/js/utils/translations/es.js').default);
+        translationManager.currentLanguage = 'es';
+    });
+    afterEach(() => { translationManager.currentLanguage = 'en'; });
+
+    test('popups and model menus are translated, and the chosen model stays', async () => {
+        byId('claude-model').value = 'claude-opus-5-6';
+        await generator.openModal();
+        expect([...byId('claude-model').options].map(o => o.text))
+            .toEqual(['Claude Haiku 5.5 (Recomendado)', 'Claude Sonnet 5.6', 'Claude Opus 5.6 (El más capaz)']);
+        expect(byId('claude-model').value).toBe('claude-opus-5-6');
+
+        type('');
+        await generate();
+        expect(byId('simple-error-modal').textContent).toContain('Falta el contenido');
     });
 });
 
@@ -467,7 +503,7 @@ describe('no key in the browser', () => {
         expect(requests).toHaveLength(1);
         expect(requests[0].body).not.toHaveProperty('apiKey');
         expect(SCHEMAS[provider].safeParse(requests[0].body).success).toBe(true);
-        expect(popup()).toContain('API Key Required');
+        expect(popup()).toContain('API key required');
     });
 
     test('questions are generated when the server uses its own key', async () => {
@@ -485,7 +521,7 @@ describe('no key in the browser', () => {
         await generate();
 
         expect(requests).toHaveLength(1);
-        expect(popup()).toContain('Sign In Required');
+        expect(popup()).toContain('Sign-in required');
         expect(popup()).not.toContain('Invalid');
     });
 
@@ -494,12 +530,12 @@ describe('no key in the browser', () => {
         respond = () => reply(401, { error: 'Authentication required', messageKey: 'error_auth_required' });
         await generate();
         expect(requests).toHaveLength(1);
-        expect(popup()).toContain('Sign In Required');
+        expect(popup()).toContain('Sign-in required');
 
         respond = () => reply(400, { error: 'API key is required', messageKey: 'error_api_key_required' });
         await generate();
         expect(requests).toHaveLength(2);
-        expect(popup()).toContain('API Key Required');
+        expect(popup()).toContain('API key required');
 
         // Nothing was generated, so the file is still there for another try
         respond = (_url, body) => claudeReply(body);
@@ -511,7 +547,7 @@ describe('no key in the browser', () => {
     test.each([
         [400, 'Invalid request. Please check your input'],
         [401, 'Invalid Claude API key'],
-        [403, 'Claude API access forbidden']
+        [403, 'Claude refused access']
     ])('status %i is shown and not retried', async (status, message) => {
         type('A text about volcanoes');
         respond = () => reply(status, { error: message, messageKey: 'error_x' });

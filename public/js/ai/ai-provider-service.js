@@ -9,6 +9,7 @@ import { secureStorage } from '../services/secure-storage-service.js';
 import { unifiedErrorHandler as errorHandler } from '../utils/unified-error-handler.js';
 import { APIHelper } from '../utils/api-helper.js';
 import { getItem } from '../utils/storage-utils.js';
+import { translationManager } from '../utils/translation-manager.js';
 import { buildOllamaEnhancedPrompt } from './prompts.js';
 
 /**
@@ -25,7 +26,7 @@ const PROVIDERS = {
         name: 'OpenAI',
         apiKey: true,
         models: [
-            { id: 'gpt-6-luna', name: 'GPT-6 Luna (Recommended)', price: [0.10, 0.50] },
+            { id: 'gpt-6-luna', name: 'GPT-6 Luna', label: 'ai_model_recommended', price: [0.10, 0.50] },
             { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra', price: [1, 5] }
         ]
     },
@@ -33,16 +34,16 @@ const PROVIDERS = {
         name: 'Anthropic Claude',
         apiKey: true,
         models: [
-            { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5 (Recommended)', price: [0.10, 0.50] },
+            { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', label: 'ai_model_recommended', price: [0.10, 0.50] },
             { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', price: [2, 10] },
-            { id: 'claude-opus-5-6', name: 'Claude Opus 5.6 (Most Capable)', price: [4, 20] }
+            { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', label: 'ai_model_most_capable', price: [4, 20] }
         ]
     },
     gemini: {
         name: 'Google Gemini',
         apiKey: true,
         models: [
-            { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite (Recommended)', price: [0.30, 2.50] },
+            { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', label: 'ai_model_recommended', price: [0.30, 2.50] },
             { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', price: [1.50, 7.50] }
         ]
     }
@@ -51,11 +52,13 @@ const PROVIDERS = {
 /** Most tokens an Ollama reply may take */
 const OLLAMA_MAX_OUTPUT = 8192;
 
+const t = (key, params) => translationManager.getTranslationSync(key, params);
+
 const keyErrorMessages = (name) => ({
-    401: `Invalid ${name} API key. Please check your credentials.`,
-    402: `${name} billing issue. Please check your account balance.`,
-    403: `${name} API access forbidden. Please check your API key permissions.`,
-    429: `${name} rate limit exceeded. Please try again later.`
+    401: t('ai_key_invalid', [name]),
+    402: t('ai_billing', [name]),
+    403: t('ai_forbidden', [name]),
+    429: t('ai_rate_limited', [name])
 });
 
 /**
@@ -70,9 +73,11 @@ async function requestError(response, name, messages) {
     const body = await response.json().catch(() => ({}));
     // The server itself asks for a key or a sign-in; the provider was not reached
     const noKey = ['error_api_key_required', 'error_auth_required'].includes(body.messageKey);
+    const translated = t(body.messageKey);
+    const serverText = translated === (body.messageKey || '') ? body.error || response.statusText : translated;
     const message = noKey
-        ? body.error
-        : messages[response.status] || `${name} error (${response.status}): ${body.error || response.statusText}`;
+        ? serverText
+        : messages[response.status] || `${t('ai_provider_error_title', [name])} (${response.status}): ${serverText}`;
     return Object.assign(new Error(message), { status: response.status, messageKey: body.messageKey, noKey });
 }
 
@@ -115,6 +120,17 @@ export class AIProviderService {
      */
     getProviderFallbackModels(provider) {
         return this.providers[provider]?.models || [];
+    }
+
+    /**
+     * Get a cloud provider's models as menu entries in the current language
+     * @param {string} provider - Provider key
+     * @returns {Array<{id: string, name: string}>} Models
+     */
+    getModelChoices(provider) {
+        return this.providers[provider].models.map(({ id, name, label }) => (
+            { id, name: label ? `${name} (${t(label)})` : name }
+        ));
     }
 
     /**
@@ -204,7 +220,7 @@ export class AIProviderService {
 
         if (!response.ok) {
             throw await requestError(response, 'Ollama', {
-                404: 'Ollama server not running. Please start Ollama and try again.'
+                404: t('ai_ollama_no_model', [model])
             });
         }
 
@@ -214,6 +230,9 @@ export class AIProviderService {
             logger.warn('Ollama response truncated (hit num_predict limit). eval_count:', data.eval_count);
         }
 
+        if (!data.response) {
+            throw new Error(t('ai_empty_reply', ['Ollama']));
+        }
         return data.response;
     }
 
@@ -246,7 +265,7 @@ export class AIProviderService {
         const data = await response.json();
         const content = data.choices?.[0]?.message?.content;
         if (!content) {
-            throw new Error('Invalid OpenAI API response structure');
+            throw new Error(t('ai_empty_reply', ['OpenAI']));
         }
         return content;
     }
@@ -291,13 +310,13 @@ export class AIProviderService {
         logger.debug('Claude API success, parsing response');
 
         if (data.stop_reason === 'refusal') {
-            throw new Error('Claude declined to answer this request. Try different content or another model.');
+            throw new Error(t('ai_declined', ['Claude']));
         }
 
         // The text comes after a thinking block
         const content = data.content?.find(block => block.text)?.text;
         if (!content) {
-            throw new Error('No content received from Claude API');
+            throw new Error(t('ai_empty_reply', ['Claude']));
         }
 
         return content;
@@ -338,7 +357,7 @@ export class AIProviderService {
 
         // Parse Gemini response format
         if (!data.candidates || !data.candidates[0] || !data.candidates[0].content) {
-            throw new Error('Invalid Gemini API response structure');
+            throw new Error(t('ai_empty_reply', ['Gemini']));
         }
 
         // For thinking models (Gemini 2.5+, 3.x), the response may contain
@@ -358,7 +377,7 @@ export class AIProviderService {
         }
 
         if (!content) {
-            throw new Error('No content received from Gemini API');
+            throw new Error(t('ai_empty_reply', ['Gemini']));
         }
 
         // Check for truncation via finishReason relayed by server.

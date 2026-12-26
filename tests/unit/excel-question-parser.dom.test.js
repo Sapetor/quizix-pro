@@ -104,7 +104,7 @@ describe('Correct column after the options', () => {
 });
 
 describe('correct answer that matches no option', () => {
-    test.each([['Berlin'], ['F'], [7], ['']])('value %p gives no index and is reported', (value) => {
+    test.each([['Berlin'], ['F'], [7], ['']])('value %p leaves the question out and is reported', (value) => {
         const parser = new ExcelQuestionParser();
         const text = parser.convertToStructuredText([
             OPTION_HEADER,
@@ -112,8 +112,8 @@ describe('correct answer that matches no option', () => {
             ['bad?', 'w', 'x', 'y', 'z', value]
         ], 'f.xlsx', 'claude');
 
-        expect(readQuestions(text).map(q => q.correct)).toEqual(['w', null]);
-        expect(text).toContain('CORRECT ANSWER NOT FOUND');
+        expect(readQuestions(text).map(q => q.question)).toEqual(['ok?']);
+        expect(parser.getDetectedQuestionCount()).toBe(1);
         expect(parser.unmatchedQuestions).toEqual([2]);
     });
 
@@ -125,6 +125,26 @@ describe('correct answer that matches no option', () => {
         parser.convertToStructuredText(rows, 'f.xlsx', 'claude');
 
         expect(parser.unmatchedQuestions).toEqual([12]);
+    });
+
+    test('the batches skip the questions left out', () => {
+        const parser = new ExcelQuestionParser();
+        const rows = [OPTION_HEADER];
+        for (let i = 1; i <= 13; i++) rows.push([`Q${i}?`, 'w', 'x', 'y', 'z', i === 2 ? 'nope' : 'D']);
+
+        const first = parser.convertToStructuredText(rows, 'f.xlsx', 'claude');
+        const { originalData, batchSize, totalQuestions } = parser.getBatchInfo();
+        const second = parser.convertToStructuredText(originalData, 'f.xlsx', 'claude', batchSize, batchSize);
+
+        expect(totalQuestions).toBe(12);
+        expect([...readQuestions(first), ...readQuestions(second)].map(q => q.question))
+            .toEqual([1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(i => `Q${i}?`));
+    });
+
+    test('a file without any usable question is refused with the reason', () => {
+        const parser = new ExcelQuestionParser();
+        expect(() => parser.convertToStructuredText([OPTION_HEADER, ['Q?', 'w', 'x', 'y', 'z', 'nope']], 'f.xlsx', 'claude'))
+            .toThrow('ai_excel_unmatched');
     });
 });
 

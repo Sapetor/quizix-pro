@@ -55,6 +55,7 @@ function createGameWithQuiz(state = 'question', opts = {}) {
         players: new Map(),
         removedPlayers: [],
         answerMappings: new Map(),
+        getHiddenOptions: () => undefined,
         leaderboard: [{ name: 'Alice', score: 100 }],
         quiz: {
             title: 'Test Quiz',

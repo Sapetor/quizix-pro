@@ -32,6 +32,7 @@ const createMockIO = () => ({
 
 // Mock game
 const createMockGame = (state = 'lobby') => ({
+    getHiddenOptions: () => undefined,
     pin: '123456',
     gameState: state,
     hostId: 'host-socket',

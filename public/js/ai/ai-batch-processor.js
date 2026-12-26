@@ -6,7 +6,7 @@
  */
 
 import { logger } from '../core/config.js';
-import { showAlert } from '../utils/translation-manager.js';
+import { showAlert, showSuccessAlert, getTranslation } from '../utils/translation-manager.js';
 import { unifiedErrorHandler as errorHandler } from '../utils/unified-error-handler.js';
 
 /** Shortest pause between two batches */
@@ -58,11 +58,11 @@ export class AIBatchProcessor {
 
             this.playCompletionChime();
             this.generator.closeModalMethod();
-            showAlert(`All ${totalBatches} batches completed! ${added} of ${totalQuestions} questions generated successfully.`, 'success');
+            showSuccessAlert('ai_batches_done', [totalBatches, added, totalQuestions]);
         } catch (error) {
             logger.error(`Batch ${batchInfo.currentBatch} failed:`, error);
             if (!this.generator.showProviderError(provider, error)) {
-                showAlert(`Batch ${batchInfo.currentBatch} failed: ${error.message}`);
+                showAlert('ai_batch_failed', [batchInfo.currentBatch, error.message]);
             }
             // Nothing was generated yet: the user can enter a key or sign in and start again
             keepFile = Boolean(error.noKey) && batchInfo.currentBatch === 1;
@@ -91,7 +91,7 @@ export class AIBatchProcessor {
 
         const statusText = document.getElementById('generation-status')?.querySelector('span');
         if (statusText) {
-            statusText.textContent = `Processing batch ${currentBatch} of ${totalBatches}...`;
+            statusText.textContent = getTranslation('ai_batch_status', [currentBatch, totalBatches]);
         }
 
         const batchStart = (currentBatch - 1) * batchSize;
@@ -119,7 +119,7 @@ export class AIBatchProcessor {
         const questions = await this.generateWithProvider(provider, prompt);
 
         if (!questions || questions.length === 0) {
-            showAlert(`Batch ${currentBatch} generated no questions`, 'warning');
+            showAlert('ai_batch_empty', [currentBatch]);
             return null;
         }
 

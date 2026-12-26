@@ -56,3 +56,15 @@ describe('translation key-set parity vs English', () => {
             .toEqual({ locale: code, missing: [], extra: [] });
     });
 });
+
+test('every ai_ key the code uses is defined', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const root = path.join(__dirname, '../../public/js');
+    const code = ['ai', 'quiz'].flatMap(dir => fs.readdirSync(path.join(root, dir))
+        .filter(file => file.endsWith('.js'))
+        .map(file => fs.readFileSync(path.join(root, dir, file), 'utf8'))).join('\n');
+    const used = new Set([...code.matchAll(/'(ai_[a-z_]+)'/g)].map(m => m[1]));
+    const missing = [...used].filter(key => !enKeys.has(key));
+    expect(missing).toEqual([]);
+});

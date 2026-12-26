@@ -113,10 +113,7 @@ class ManimAIGenerator {
             const models = await aiProviderService.loadOllamaModels();
             return models.map(name => ({ id: name, name }));
         }
-        // Pull canonical model list from aiProviderService (single source of truth)
-        const config = aiProviderService.getProviderConfig(provider);
-        const models = config?.models || [];
-        return models;
+        return aiProviderService.getModelChoices(provider);
     }
 
     /**

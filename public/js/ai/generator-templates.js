@@ -130,8 +130,8 @@ export function buildQuestionCardHtml(question, index, optionsHtml) {
                 <span class="ai-time-badge">⏱️ ${timeLimit}s</span>
             </div>
             <div class="ai-preview-actions">
-                <button class="ai-edit-btn" title="Edit question" data-index="${index}">✏️</button>
-                <button class="ai-regenerate-btn" title="Regenerate this question" data-index="${index}">🔄</button>
+                <button class="ai-edit-btn" title="${escapeHtml(translationManager.getTranslationSync('ai_edit_question'))}" data-index="${index}">✏️</button>
+                <button class="ai-regenerate-btn" title="${escapeHtml(translationManager.getTranslationSync('ai_regenerate_question'))}" data-index="${index}">🔄</button>
             </div>
         </div>
         <div class="ai-preview-question-text" data-field="question">${buildTextHtml(question.question)}</div>
@@ -224,8 +224,8 @@ export function buildNumericEditHtml(question) {
  */
 export function buildEditActionsHtml(index) {
     return `
-        <button class="ai-save-btn" title="Save changes" data-index="${index}">💾</button>
-        <button class="ai-cancel-btn" title="Cancel editing" data-index="${index}">❌</button>
+        <button class="ai-save-btn" title="${escapeHtml(translationManager.getTranslationSync('ai_save_changes'))}" data-index="${index}">💾</button>
+        <button class="ai-cancel-btn" title="${escapeHtml(translationManager.getTranslationSync('cancel'))}" data-index="${index}">❌</button>
     `;
 }
 

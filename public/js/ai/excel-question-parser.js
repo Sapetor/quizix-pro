@@ -5,7 +5,7 @@
  */
 
 import { logger } from '../core/config.js';
-import { showAlert } from '../utils/translation-manager.js';
+import { showAlert, translationManager } from '../utils/translation-manager.js';
 import { unifiedErrorHandler as errorHandler } from '../utils/unified-error-handler.js';
 import { getItem } from '../utils/storage-utils.js';
 
@@ -258,13 +258,17 @@ export class ExcelQuestionParser {
 
         // Detect on the whole sheet: later batches do not contain the header row
         const format = this.detectFormat(jsonData);
-        const totalRows = jsonData.length - (format.hasHeaders ? 1 : 0);
-        const optimalBatchSize = BATCH_SIZES[provider] || 5;
+        const headerRows = format.hasHeaders ? 1 : 0;
 
         if (batchSize === null) {
             this.resetBatch();
             this.unmatchedQuestions = this.findUnmatchedQuestions(jsonData, format);
+            jsonData = jsonData.filter((_row, i) => !this.unmatchedQuestions.includes(i - headerRows + 1));
+            if (jsonData.length === headerRows) throw new Error(this.getUnmatchedMessage());
         }
+
+        const totalRows = jsonData.length - headerRows;
+        const optimalBatchSize = BATCH_SIZES[provider] || 5;
 
         // Setup batch info if needed
         if (totalRows > optimalBatchSize && batchSize === null) {
@@ -278,13 +282,10 @@ export class ExcelQuestionParser {
             };
 
             const modelName = provider === 'ollama'
-                ? getItem('ollama_selected_model') || 'Unknown Model'
+                ? getItem('ollama_selected_model') || 'Ollama'
                 : provider.charAt(0).toUpperCase() + provider.slice(1);
 
-            showAlert(
-                `Excel file has ${totalRows} questions. Processing in ${this.batchInfo.totalBatches} batches of ${optimalBatchSize} questions each with ${modelName} for better accuracy.`,
-                'info'
-            );
+            showAlert('ai_excel_batches', [totalRows, this.batchInfo.totalBatches, optimalBatchSize, modelName]);
 
             return this.convertToStructuredText(jsonData, filename, provider, 0, optimalBatchSize);
         }
@@ -292,7 +293,6 @@ export class ExcelQuestionParser {
         // Create batch-specific data
         let batchData = jsonData;
         if (batchSize !== null) {
-            const headerRows = format.hasHeaders ? 1 : 0;
             const startRow = headerRows + batchStart;
             const endRow = Math.min(startRow + batchSize, jsonData.length);
 
@@ -323,6 +323,14 @@ export class ExcelQuestionParser {
             if (correctIndex === -1 && (options.length > 0 || correctText)) numbers.push(i + 1);
         });
         return numbers;
+    }
+
+    /** @returns {string} Translated warning about the questions left out, '' when there are none */
+    getUnmatchedMessage() {
+        const numbers = this.unmatchedQuestions;
+        if (numbers.length === 0) return '';
+        const list = numbers.slice(0, 10).join(', ') + (numbers.length > 10 ? ', ...' : '');
+        return translationManager.getTranslationSync('ai_excel_unmatched', [numbers.length, list]);
     }
 
     /**
@@ -373,15 +381,13 @@ export class ExcelQuestionParser {
                 text += `  Question: ${questionText}\n`;
             }
 
-            const { options, correctIndex, correctText } = this.readAnswers(row, format);
+            const { options, correctIndex } = this.readAnswers(row, format);
             options.forEach((option, index) => {
                 text += `  Option ${index + 1}: ${option}\n`;
             });
 
             if (correctIndex !== -1) {
                 text += `  CORRECT_ANSWER_INDEX: ${correctIndex}\n`;
-            } else if (options.length > 0 || correctText) {
-                text += `  CORRECT ANSWER NOT FOUND: the sheet gives "${correctText}", which matches no option\n`;
             }
 
             text += '\n';
