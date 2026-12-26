@@ -321,4 +321,15 @@ describe('QuestionTypeService', () => {
             expect(result).toBe(false);
         });
     });
+
+    describe('live numeric statistics', () => {
+        it.each([
+            [0, 1],         // only the exact answer
+            [undefined, 2], // the default of 0.1, as in scoring
+            [1, 3]
+        ])('count correct answers with a tolerance of %s', (tolerance, correctCount) => {
+            const stats = QuestionTypeService.buildStatistics('numeric', [5, 5.05, 5.9], { correctAnswer: 5, tolerance });
+            expect(stats.correctCount).toBe(correctCount);
+        });
+    });
 });

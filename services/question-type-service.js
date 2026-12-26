@@ -198,7 +198,7 @@ const QUESTION_TYPES = {
         buildStatistics: (answers, question) => {
             const numericAnswers = answers.map(a => parseFloat(a)).filter(n => !isNaN(n));
             const correctAnswer = question.correctAnswer;
-            const tolerance = question.tolerance || 0.1;
+            const tolerance = question.tolerance ?? 0.1; // 0 means exact
             const correctCount = numericAnswers.filter(a => Math.abs(a - correctAnswer) <= tolerance).length;
             return {
                 type: 'numeric',

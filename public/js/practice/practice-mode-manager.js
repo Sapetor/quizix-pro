@@ -277,7 +277,7 @@ export class PracticeModeManager {
         }
 
         // Calculate percentage
-        const percentage = Math.round((data.correctAnswers / data.totalQuestions) * 100);
+        const percentage = Math.round((data.correctAnswers / data.gradedQuestions) * 100);
 
         // Format time
         const totalSeconds = Math.round(data.totalTime / 1000);
@@ -296,14 +296,14 @@ export class PracticeModeManager {
                 </div>
 
                 <div class="practice-stats">
-                    <div class="practice-stat">
-                        <span class="stat-value">${escapeHtml(String(data.correctAnswers))}/${escapeHtml(String(data.totalQuestions))}</span>
+                    ${data.gradedQuestions > 0 ? `<div class="practice-stat">
+                        <span class="stat-value">${escapeHtml(String(data.correctAnswers))}/${escapeHtml(String(data.gradedQuestions))}</span>
                         <span class="stat-label">${escapeHtml(getTranslation('correct') || 'Correct')}</span>
                     </div>
                     <div class="practice-stat">
                         <span class="stat-value">${escapeHtml(String(percentage))}%</span>
                         <span class="stat-label">${escapeHtml(getTranslation('accuracy') || 'Accuracy')}</span>
-                    </div>
+                    </div>` : ''}
                     <div class="practice-stat">
                         <span class="stat-value">${escapeHtml(timeFormatted)}</span>
                         <span class="stat-label">${escapeHtml(getTranslation('time') || 'Time')}</span>

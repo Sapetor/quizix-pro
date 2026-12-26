@@ -711,7 +711,8 @@ class PlayerManagementService {
                     ...baseQuestionData,
                     options,
                     remainingTimeMs,
-                    alreadyAnswered
+                    alreadyAnswered,
+                    hiddenOptions: game.getHiddenOptions(newSocketId)
                 });
             }
         } else if (game.gameState === 'revealing' && questionFlowService) {

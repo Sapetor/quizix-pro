@@ -30,9 +30,9 @@ let gameManager;
 /** Let the event bus deliver everything it has queued (it dispatches in microtasks). */
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 
-async function start(question) {
+async function start(...questions) {
     jest.spyOn(APIHelper, 'fetchAPIJSON').mockResolvedValue({
-        title: 'T', powerUpsEnabled: true, questions: [{ question: 'Q1', timeLimit: 30, ...question }]
+        title: 'T', powerUpsEnabled: true, questions: questions.map(q => ({ question: 'Q1', timeLimit: 30, ...q }))
     });
     gameManager = new GameManager(null, { showScreen() {} }, null);
     practice = new PracticeModeManager(gameManager, { showScreen() {} });
@@ -198,5 +198,30 @@ describe('practice events carry what the shared UI reads', () => {
     test('question-start includes the video', async () => {
         await start({ ...MC, correctAnswer: 1, video: 'videos/q1.mp4' });
         expect(gameManager.stateManager.getGameState().currentQuestion.video).toBe('videos/q1.mp4');
+    });
+});
+
+describe('polls in the practice results', () => {
+    const POLL = { ...MC, isPoll: true };
+    const stats = () => [...document.querySelectorAll('#practice-results .stat-value')].map(el => el.textContent);
+
+    async function play(...questions) {
+        document.body.insertAdjacentHTML('beforeend', '<div id="practice-results" class="hidden"></div>');
+        await start(...questions);
+        for (let i = 0; i < questions.length; i++) {
+            practice.gameSession.submitAnswer(1);
+            practice.gameSession.nextQuestion();
+            await flush();
+        }
+    }
+
+    test('do not lower the accuracy', async () => {
+        await play({ ...MC, correctIndex: 1 }, POLL, { ...MC, correctIndex: 2 });
+        expect(stats().slice(0, 2)).toEqual(['1/2', '50%']);
+    });
+
+    test('a quiz with only polls shows no accuracy', async () => {
+        await play(POLL, POLL);
+        expect(stats()).toHaveLength(1); // the time
     });
 });

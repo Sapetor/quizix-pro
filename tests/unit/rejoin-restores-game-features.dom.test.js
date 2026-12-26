@@ -174,3 +174,38 @@ describe('rejoin after a page reload', () => {
         expect(page.gameManager.consensusManager.enabled).toBe(false);
     });
 });
+
+describe('50-50 after a page reload', () => {
+    const hidden = () => [...document.querySelectorAll('#player-multiple-choice .player-option')]
+        .flatMap((option, i) => option.classList.contains('power-up-hidden') ? [i] : []);
+
+    test.each([
+        ['in quiz order', undefined],
+        ['shuffled for this player', [2, 0, 3, 1]]
+    ])('the same options stay hidden, options %s', (_name, mapping) => {
+        runningGame({ powerUpsEnabled: true, randomizeAnswers: Boolean(mapping) });
+        if (mapping) game.answerMappings.set('s0', mapping);
+        const { hiddenOptions } = game.usePowerUp('s0', 'fifty-fifty');
+        loadPage();
+        reconnect();
+
+        expect(hiddenOptions).toHaveLength(2);
+        expect(hidden()).toEqual([...hiddenOptions].sort());
+    });
+
+    test('nothing is hidden on the next question or in a rematch', () => {
+        runningGame({ powerUpsEnabled: true, questions: [QUESTION, QUESTION] });
+        game.usePowerUp('s0', 'fifty-fifty');
+        game.currentQuestion = 1;
+        loadPage();
+        reconnect();
+        expect(hidden()).toEqual([]);
+
+        game.reset();
+        game.currentQuestion = 0;
+        game.gameState = 'question';
+        game.questionStartTime = Date.now();
+        reconnect();
+        expect(hidden()).toEqual([]);
+    });
+});

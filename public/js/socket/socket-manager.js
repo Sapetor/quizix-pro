@@ -414,6 +414,9 @@ export class SocketManager {
 
             this.gameManager.displayQuestion(data);
 
+            // Options this player's 50-50 had hidden before a rejoin
+            this.gameManager.getPowerUpManager()?.applyHiddenOptions(data.hiddenOptions);
+
             // Block answer clicks if player already answered (rejoin scenario)
             if (data.alreadyAnswered) {
                 this.gameManager.stateManager.answerSubmitted = true;

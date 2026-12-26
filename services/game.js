@@ -209,14 +209,9 @@ class Game {
         if (powerUpType === 'fifty-fifty') {
             const question = this.quiz.questions[this.currentQuestion];
             if (question?.type === 'multiple-choice') {
-                result.hiddenOptions = this.calculateHiddenOptions(question);
-                // Translate original-order indices into this player's shuffled
-                // coordinate space so the client can apply them directly.
-                // mapping[shuffledIndex] = originalIndex, so indexOf gives shuffled index.
-                const mapping = this.answerMappings?.get(playerId);
-                if (mapping) {
-                    result.hiddenOptions = result.hiddenOptions.map(orig => mapping.indexOf(orig));
-                }
+                powerUp.usedOnQuestion = this.currentQuestion;
+                powerUp.hiddenOptions = this.calculateHiddenOptions(question);
+                result.hiddenOptions = this.getHiddenOptions(playerId);
             }
         } else if (powerUpType === 'extend-time') {
             result.extraSeconds = 10;
@@ -226,6 +221,22 @@ class Game {
 
         this.logger.debug(`Player ${playerId} used power-up: ${powerUpType}`);
         return result;
+    }
+
+    /**
+     * Options the player's 50-50 hid in the running question, as positions on
+     * that player's screen. Kept on the server so that a page reload does not
+     * bring them back.
+     * @param {string} playerId - Socket ID of the player
+     * @returns {number[]|undefined} Undefined when 50-50 was not used on this question
+     */
+    getHiddenOptions(playerId) {
+        const powerUp = this.players.get(playerId)?.powerUps?.['fifty-fifty'];
+        if (powerUp?.usedOnQuestion !== this.currentQuestion) return undefined;
+
+        // mapping[shuffledIndex] = originalIndex, so indexOf gives shuffled index.
+        const mapping = this.answerMappings?.get(playerId);
+        return mapping ? powerUp.hiddenOptions.map(orig => mapping.indexOf(orig)) : powerUp.hiddenOptions;
     }
 
     /**

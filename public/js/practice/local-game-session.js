@@ -500,7 +500,7 @@ export class LocalGameSession {
         // Emit game end event
         this.eventBus.emit('game-end', {
             finalScore: this.playerScore,
-            totalQuestions: this.quiz.questions.length,
+            gradedQuestions: this.quiz.questions.filter(q => q.isPoll !== true).length,
             correctAnswers: correctCount,
             totalTime,
             playerAnswers: this.playerAnswers,
