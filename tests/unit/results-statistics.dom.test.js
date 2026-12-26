@@ -69,6 +69,46 @@ describe('warnings', () => {
     });
 });
 
+describe('patterns of a real class (2026-08-07)', () => {
+    const ORDER = { text: 'o', type: 'ordering', options: ['a', 'b', 'c', 'd'], correctOrder: [0, 1, 2, 3], timeLimit: 60 };
+    // The order given by `same` students, and other wrong orders by the rest
+    const ordering = (same, others) => ({
+        questions: [ORDER],
+        results: Array.from({ length: same + others }, (_, i) => ({
+            name: `S${i}`, answers: [record(i < same ? [1, 3, 0, 2] : [[3, 1, 0, 2], [2, 3, 1, 0], [3, 2, 1, 0]][i % 3], false, 30)]
+        }))
+    });
+
+    test('the same order from nearly everybody and nobody right: check the key', () => {
+        const [analysis] = calculateQuestionAnalytics(ordering(20, 2));
+        expect(analysis.betterOption).toEqual({ label: 'b → d → a → c', count: 20 });
+        expect(analysis.problemFlags.map(flag => flag.type)).toEqual(['check_key', 'low_success']);
+    });
+
+    test('a frequent wrong order below half of the answers is not a wrong key', () => {
+        expect(flags(ordering(9, 11))).not.toContain('check_key');
+    });
+
+    test('the same options ticked in another order are the same answer', () => {
+        const question = { text: 'm', type: 'multiple-correct', options: ['a', 'b', 'c'], correctAnswers: [0], timeLimit: 60 };
+        const results = Array.from({ length: 12 }, (_, i) => ({ name: `S${i}`, answers: [record(i % 2 ? [1, 2] : [2, 1], false, 30)] }));
+        expect(calculateQuestionAnalytics({ questions: [question], results })[0].betterOption).toEqual({ label: 'b, c', count: 12 });
+    });
+
+    // `answered` of 20 gave an answer, `correct` of them the right one
+    const silent = (answered, correct) => {
+        const result = oneQuestion(MC({ timeLimit: 40 }), correct, answered, 20);
+        const rest = Array.from({ length: 20 - answered }, (_, i) => ({ name: `N${i}`, shown: [0], answers: [] }));
+        return { ...result, results: [...result.results.map(player => ({ ...player, shown: [0] })), ...rest] };
+    };
+
+    test('many without an answer is its own warning, not a knowledge gap', () => {
+        expect(flags(silent(10, 8))).toEqual(['many_unanswered']);
+        expect(flags(silent(10, 2))).toEqual(['many_unanswered', 'low_success']);
+        expect(flags(silent(15, 14))).toEqual([]);
+    });
+});
+
 describe('students who did not answer', () => {
     const result = {
         questions: [MC({ concepts: ['c1'] }), MC({ concepts: ['c1', 'c2'] }), MC({ concepts: ['c3'] })],

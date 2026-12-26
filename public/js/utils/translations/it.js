@@ -1307,5 +1307,6 @@ export default {
     export_format_simple: 'Per studente',
     export_format_simple_desc: 'Le risposte di ogni studente',
     export_format_responses: 'Per ulteriori analisi',
-    export_format_responses_desc: 'Una riga per studente e domanda, con tempi esatti e domande senza risposta, per un foglio di calcolo, R o Python'
+    export_format_responses_desc: 'Una riga per studente e domanda, con tempi esatti e domande senza risposta, per un foglio di calcolo, R o Python',
+    analytics_flag_many_unanswered: '{0} su {1} non hanno risposto. Tra gli altri, il {2}% ha risposto correttamente: controlla il tempo limite'
 };

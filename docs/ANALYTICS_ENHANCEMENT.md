@@ -129,13 +129,16 @@ verdict on it.
 | Flag | Trigger |
 |---|---|
 | `check_key` (high) | `betterOption` is set |
+| `many_unanswered` (medium) | at least 1/3 of the students asked gave no answer |
 | `low_success` (high) | success rate < 40%, or < chance + 10 if that is higher |
 | `moderate_success` (medium) | success rate < 60%, or < chance + 25 if that is higher |
 | `time_vs_success` (high) | avg time > 75% of the time limit and success < 50% (needs timing) |
 | `quick_wrong` (medium) | avg time < 40% of the time limit and success < 70% (needs timing) |
 | `common_wrong_answer` (medium) | one wrong option took ≥ 40% of responses, and `check_key` is not raised |
 
-No flag is raised from fewer than 5 students.
+No flag is raised from fewer than 5 students. With `many_unanswered`, the other
+flags use the rate among those who answered, because the overall rate then mixes
+a lack of time with a lack of knowledge.
 
 `check_key` is raised when at least as many students (3 or more) chose another
 option as chose the key, they did better on the other questions than those who
@@ -143,6 +146,12 @@ chose the key, and discrimination is negative or nobody chose the key. In a
 simulation with 20 students it was raised for 2 to 3% of the sound questions (5% with 10 students) and
 found 62 to 69% of the wrong keys. A negative discrimination alone would be
 raised for 15 to 22% of the sound questions.
+
+Ordering, numeric and multiple-correct questions have no single option to compare.
+There `check_key` needs 10 answers, at least half of them the same wrong one, and
+either nobody right or, as above, better students among those who gave it. This
+rule comes from one real class, in which 20 of 22 gave the order the teacher
+meant and the key was lost in the editor. It has not been simulated.
 
 Flag messages are translated (`analytics_flag_*` keys, all 9 locales).
 

@@ -107,8 +107,8 @@ export function calculateQuestionAnalytics(result) {
         }
 
         if (item.betterOption !== null) {
-            const { count } = item.options.find(o => o.value === item.betterOption);
-            questionAnalysis.betterOption = { label: formatAnswerLabel(item.betterOption, question), count };
+            const label = formatAnswerLabel(item.betterOption, question);
+            questionAnalysis.betterOption = { label, count: questionAnalysis.commonWrongAnswers[label] };
         }
 
         flagProblematicQuestion(questionAnalysis);
@@ -142,18 +142,30 @@ function flagProblematicQuestion(analysis) {
     // so the limits stay above the chance level.
     const chance = analysis.chance ?? 0;
     const lowLimit = Math.max(40, chance + 10);
-    if (analysis.successRate < lowLimit) {
+    // When many gave no answer, the rate mixes a lack of time with a lack of
+    // knowledge: name the first, and judge the second by those who answered.
+    let rate = analysis.successRate;
+    const silent = analysis.asked - analysis.answered;
+    if (analysis.answered > 0 && silent >= analysis.asked / 3) {
+        rate = analysis.correct / analysis.answered * 100;
+        flags.push({
+            type: 'many_unanswered',
+            severity: 'medium',
+            message: getTranslation('analytics_flag_many_unanswered', [silent, analysis.asked, rate.toFixed(0)])
+        });
+    }
+    if (rate < lowLimit) {
         flags.push({
             type: 'low_success',
             severity: 'high',
-            message: getTranslation('analytics_flag_low_success', [analysis.successRate.toFixed(1)])
+            message: getTranslation('analytics_flag_low_success', [rate.toFixed(1)])
         });
         analysis.isPotentiallyProblematic = true;
-    } else if (analysis.successRate < Math.max(60, chance + 25)) {
+    } else if (rate < Math.max(60, chance + 25)) {
         flags.push({
             type: 'moderate_success',
             severity: 'medium',
-            message: getTranslation('analytics_flag_moderate_success', [analysis.successRate.toFixed(1)])
+            message: getTranslation('analytics_flag_moderate_success', [rate.toFixed(1)])
         });
     }
 
@@ -162,7 +174,7 @@ function flagProblematicQuestion(analysis) {
     if (analysis.timedResponses > 0) {
         const timeShare = analysis.averageTime / analysis.timeLimit;
         // High time with low success (conceptual difficulty)
-        if (timeShare > 0.75 && analysis.successRate < 50) {
+        if (timeShare > 0.75 && rate < 50) {
             flags.push({
                 type: 'time_vs_success',
                 severity: 'high',
@@ -172,7 +184,7 @@ function flagProblematicQuestion(analysis) {
         }
 
         // Quick wrong answers (misconceptions)
-        if (timeShare < 0.4 && analysis.successRate < 70) {
+        if (timeShare < 0.4 && rate < 70) {
             flags.push({
                 type: 'quick_wrong',
                 severity: 'medium',

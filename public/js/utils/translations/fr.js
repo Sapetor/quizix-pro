@@ -1322,5 +1322,6 @@ export default {
     export_format_simple: 'Par élève',
     export_format_simple_desc: 'Les réponses de chaque élève',
     export_format_responses: 'Pour analyse ultérieure',
-    export_format_responses_desc: 'Une ligne par élève et par question, avec les temps exacts et les questions sans réponse, pour un tableur, R ou Python'
+    export_format_responses_desc: 'Une ligne par élève et par question, avec les temps exacts et les questions sans réponse, pour un tableur, R ou Python',
+    analytics_flag_many_unanswered: '{0} élèves sur {1} n\'ont pas répondu. Parmi les autres, {2} % ont eu juste : vérifiez le temps imparti'
 };

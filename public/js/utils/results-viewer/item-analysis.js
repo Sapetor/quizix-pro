@@ -6,7 +6,7 @@
  */
 
 import {
-    getAskedPlayers, getCorrectAnswerValue, isPollAt, normalizeAnswerRecord, resolveCorrectAnswerLabel
+    formatAnswerLabel, getAskedPlayers, getCorrectAnswerValue, isPollAt, normalizeAnswerRecord, resolveCorrectAnswerLabel
 } from './answer-format.js';
 
 /** Fewer students than this say nothing about a question: no warning, no comparison. */
@@ -176,7 +176,9 @@ export function analyzeItems(result) {
             chance: isPoll || !choices || question.type === 'multiple-correct' ? null : 100 / choices.length,
             discrimination,
             options,
-            betterOption: enough && question.type !== 'multiple-correct' ? findBetterOption(options, discrimination) : null
+            betterOption: isPoll ? null : options && question.type !== 'multiple-correct'
+                ? enough ? findBetterOption(options, discrimination) : null
+                : findBetterAnswer(question, answered, discrimination)
         };
     });
 }
@@ -189,6 +191,29 @@ function findBetterOption(options, discrimination) {
         .filter(o => !o.isKey && o.count >= Math.max(key.count, 3) && o.restMean > (key.restMean ?? 0))
         .sort((a, b) => b.count - a.count)[0];
     return better ? better.value : null;
+}
+
+/**
+ * The same for questions without single options (ordering, numeric, several
+ * correct options): one wrong answer given by at least half of the students.
+ * @returns {*} That answer, or null
+ */
+function findBetterAnswer(question, answered, discrimination) {
+    if (answered.length < MIN_STUDENTS) return null;
+    const right = answered.filter(s => s.record.isCorrect);
+    if (right.length > 0 && !(discrimination < 0)) return null;
+
+    const groups = new Map();
+    answered.filter(s => !s.record.isCorrect).forEach(s => {
+        // The label is the same for the same options ticked in another order
+        const id = formatAnswerLabel(s.record.value, question);
+        groups.set(id, [...(groups.get(id) || []), s]);
+    });
+    const [largest] = [...groups.values()].sort((a, b) => b.length - a.length);
+    if (!largest || largest.length < answered.length / 2) return null;
+
+    const restMean = students => mean(students.map(s => s.rest).filter(rest => rest !== null));
+    return right.length === 0 || restMean(largest) > restMean(right) ? largest[0].record.value : null;
 }
 
 /**

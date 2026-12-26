@@ -1321,5 +1321,6 @@ export default {
     export_format_simple: 'Por estudiante',
     export_format_simple_desc: 'Las respuestas de cada estudiante',
     export_format_responses: 'Para análisis posterior',
-    export_format_responses_desc: 'Una fila por estudiante y pregunta, con tiempos exactos y preguntas sin responder, para una hoja de cálculo, R o Python'
+    export_format_responses_desc: 'Una fila por estudiante y pregunta, con tiempos exactos y preguntas sin responder, para una hoja de cálculo, R o Python',
+    analytics_flag_many_unanswered: '{0} de {1} no respondieron. De quienes respondieron, acertó el {2} %: revisa el tiempo límite'
 };

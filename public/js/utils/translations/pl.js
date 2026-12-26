@@ -1321,5 +1321,6 @@ export default {
     export_format_simple: 'Według uczniów',
     export_format_simple_desc: 'Odpowiedzi każdego ucznia',
     export_format_responses: 'Do dalszej analizy',
-    export_format_responses_desc: 'Jeden wiersz na ucznia i pytanie, z dokładnymi czasami i pytaniami bez odpowiedzi, do arkusza, R lub Pythona'
+    export_format_responses_desc: 'Jeden wiersz na ucznia i pytanie, z dokładnymi czasami i pytaniami bez odpowiedzi, do arkusza, R lub Pythona',
+    analytics_flag_many_unanswered: 'Brak odpowiedzi: {0} z {1}. Wśród pozostałych {2}% odpowiedziało poprawnie: sprawdź limit czasu'
 };

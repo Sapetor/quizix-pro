@@ -1306,5 +1306,6 @@ export default {
     export_format_simple: '按学生',
     export_format_simple_desc: '每位学生的作答',
     export_format_responses: '用于进一步分析',
-    export_format_responses_desc: '每位学生每道题一行，含精确用时和未作答题目，适用于电子表格、R 或 Python'
+    export_format_responses_desc: '每位学生每道题一行，含精确用时和未作答题目，适用于电子表格、R 或 Python',
+    analytics_flag_many_unanswered: '{1} 人中有 {0} 人未作答。作答者中 {2}% 正确：请检查时间限制'
 };

@@ -1307,5 +1307,6 @@ export default {
     export_format_simple: '生徒別',
     export_format_simple_desc: '各生徒の回答',
     export_format_responses: '詳細分析用',
-    export_format_responses_desc: '生徒と問題ごとに1行。正確な時間と無回答を含み、表計算、R、Pythonで利用できます'
+    export_format_responses_desc: '生徒と問題ごとに1行。正確な時間と無回答を含み、表計算、R、Pythonで利用できます',
+    analytics_flag_many_unanswered: '{1}人中{0}人が無回答。回答した生徒の正答率は{2}%：制限時間を確認してください'
 };

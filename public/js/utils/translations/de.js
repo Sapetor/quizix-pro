@@ -1310,5 +1310,6 @@ export default {
     export_format_simple: 'Nach Schüler',
     export_format_simple_desc: 'Die Antworten jedes Schülers',
     export_format_responses: 'Zur weiteren Auswertung',
-    export_format_responses_desc: 'Eine Zeile je Schüler und Frage, mit genauen Zeiten und unbeantworteten Fragen, für Tabellenkalkulation, R oder Python'
+    export_format_responses_desc: 'Eine Zeile je Schüler und Frage, mit genauen Zeiten und unbeantworteten Fragen, für Tabellenkalkulation, R oder Python',
+    analytics_flag_many_unanswered: '{0} von {1} haben nicht geantwortet. Von den übrigen lagen {2} % richtig: Zeitlimit prüfen'
 };

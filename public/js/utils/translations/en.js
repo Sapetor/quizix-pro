@@ -1328,5 +1328,6 @@ export default {
     export_format_simple: 'By student',
     export_format_simple_desc: 'The answers of each student',
     export_format_responses: 'For further analysis',
-    export_format_responses_desc: 'One row per student and question, with exact times and unanswered questions, for a spreadsheet, R or Python'
+    export_format_responses_desc: 'One row per student and question, with exact times and unanswered questions, for a spreadsheet, R or Python',
+    analytics_flag_many_unanswered: '{0} of {1} did not answer. Of those who did, {2}% were right: check the time limit'
 };

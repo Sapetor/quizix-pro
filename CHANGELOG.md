@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Statistics per question: likely range of the success rate (95% interval), discrimination (from 10 students), and a table with every option, how many chose it and how they did on the other questions.
-- Warning "check the answer key" when another option was chosen at least as often as the key, by students who did better on the rest of the quiz.
+- Warning "check the answer key" when another option was chosen at least as often as the key, by students who did better on the rest of the quiz. For ordering, numeric and multiple-correct questions: when at least half of the answers are the same wrong one.
+- Warning when a third or more of the students gave no answer. The other warnings are then based on those who answered.
 - CSV export "For further analysis": one row per student and question, with exact times, unanswered questions, 50-50 and double points.
 - Result files record which questions each student had on screen, who used 50-50 on which question, and how and after how long each question ended (`schemaVersion` 2).
 - Offline classroom use: MathJax 3.2.2, Chart.js 4.4.0, highlight.js 11.9.0 with the atom-one-dark theme, canvas-confetti 1.6.0, jsPDF 2.5.1, mermaid 10.9.8 and the Inter, Space Grotesk, JetBrains Mono and Source Serif 4 web fonts are vendored under `public/libs` at pinned versions (5.8 MB added). The browser contacts no CDN. Versions, sources and sha256 are in `public/libs/README.md` and `public/libs/SHA256SUMS`.
