@@ -253,6 +253,7 @@ class QuestionFlowService {
             return;
         }
         game.endingQuestionEarly = true;
+        game.logQuestionEnd(trigger);
 
         // End Round in consensus mode awards the team points the Lock Consensus
         // button would have. game.lockConsensus() is single-shot, so a round the

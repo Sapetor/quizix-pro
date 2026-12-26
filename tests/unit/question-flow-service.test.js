@@ -60,6 +60,7 @@ const createMockGame = (options = {}) => {
         answerCountTimer: null,
         answerCountArmEpoch: 0,
         disconnectEpoch: options.disconnectEpoch || 0,
+        logQuestionEnd: () => {},
         submitAnswer: jest.fn(function(socketId, answer, type) {
             const player = this.players.get(socketId);
             if (!player) return { accepted: false, reason: 'unknown-player' };

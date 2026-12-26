@@ -367,6 +367,7 @@ class PlayerManagementService {
                     remainingTimeMs,
                     alreadyAnswered: false
                 });
+                game.markShown(game.players.get(socketId));
             }
 
             // Update host answer count since total player count changed
@@ -714,6 +715,7 @@ class PlayerManagementService {
                     alreadyAnswered,
                     hiddenOptions: game.getHiddenOptions(newSocketId)
                 });
+                game.markShown(foundPlayer);
             }
         } else if (game.gameState === 'revealing' && questionFlowService) {
             const question = game.quiz.questions[game.currentQuestion];

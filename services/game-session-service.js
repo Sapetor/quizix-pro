@@ -407,6 +407,10 @@ class GameSessionService {
         // Clear previous question's answer mappings
         game.answerMappings = new Map();
 
+        game.players.forEach(player => {
+            if (!player.disconnected) game.markShown(player);
+        });
+
         // Reset consensus state (proposals, discussion, lock) for the new question
         if (game.isConsensusMode) {
             game.resetConsensusForQuestion();
@@ -550,7 +554,7 @@ class GameSessionService {
         // Reset endingQuestionEarly flag in case it was being set
         game.endingQuestionEarly = false;
 
-        game.endQuestion();
+        game.endQuestion('timeout');
 
         // Guard against null/undefined question
         if (!question) {

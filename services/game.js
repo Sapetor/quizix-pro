@@ -96,6 +96,9 @@ class Game {
         // Players removed after grace period expiry — preserved for final leaderboard
         this.removedPlayers = [];
 
+        // How each question that ran came to its end: { endedBy, openMs }
+        this.questionLog = [];
+
         // Consensus mode properties
         this.isConsensusMode = quiz.consensusMode || false;
         this.consensusConfig = {
@@ -143,6 +146,7 @@ class Game {
             name: playerName,
             score: 0,
             answers: [],
+            shown: [], // indices of the questions this player had on screen
             ...(this.powerUpsEnabled && { powerUps: this.createInitialPowerUpState() })
         };
 
@@ -209,8 +213,10 @@ class Game {
         if (powerUpType === 'fifty-fifty') {
             const question = this.quiz.questions[this.currentQuestion];
             if (question?.type === 'multiple-choice') {
-                powerUp.usedOnQuestion = this.currentQuestion;
-                powerUp.hiddenOptions = this.calculateHiddenOptions(question);
+                player.fiftyFifty = {
+                    question: this.currentQuestion,
+                    hidden: this.calculateHiddenOptions(question)
+                };
                 result.hiddenOptions = this.getHiddenOptions(playerId);
             }
         } else if (powerUpType === 'extend-time') {
@@ -231,12 +237,12 @@ class Game {
      * @returns {number[]|undefined} Undefined when 50-50 was not used on this question
      */
     getHiddenOptions(playerId) {
-        const powerUp = this.players.get(playerId)?.powerUps?.['fifty-fifty'];
-        if (powerUp?.usedOnQuestion !== this.currentQuestion) return undefined;
+        const fiftyFifty = this.players.get(playerId)?.fiftyFifty;
+        if (fiftyFifty?.question !== this.currentQuestion) return undefined;
 
         // mapping[shuffledIndex] = originalIndex, so indexOf gives shuffled index.
         const mapping = this.answerMappings?.get(playerId);
-        return mapping ? powerUp.hiddenOptions.map(orig => mapping.indexOf(orig)) : powerUp.hiddenOptions;
+        return mapping ? fiftyFifty.hidden.map(orig => mapping.indexOf(orig)) : fiftyFifty.hidden;
     }
 
     /**
@@ -312,9 +318,32 @@ class Game {
     }
 
     /**
-     * End the current question
+     * Record that the running question is on a player's screen. The answers
+     * cannot show it: a student who saw the question and gave no answer leaves
+     * the same empty slot as one who joined later or was offline.
+     * @param {Object} player - Player record
      */
-    endQuestion() {
+    markShown(player) {
+        if (!player.shown.includes(this.currentQuestion)) player.shown.push(this.currentQuestion);
+    }
+
+    /**
+     * Record how and when the running question stopped taking answers. The first
+     * call counts: an early end comes a second before the reveal.
+     * @param {string} endedBy - 'timeout', 'all-answered', 'host' (End Round), or
+     *        'aborted' when the game itself stopped
+     */
+    logQuestionEnd(endedBy) {
+        if (this.gameState !== 'question' || this.questionLog[this.currentQuestion]) return;
+        this.questionLog[this.currentQuestion] = { endedBy, openMs: Date.now() - this.questionStartTime };
+    }
+
+    /**
+     * End the current question
+     * @param {string} [endedBy] - See logQuestionEnd()
+     */
+    endQuestion(endedBy = 'aborted') {
+        this.logQuestionEnd(endedBy);
         this.gameState = 'revealing';
         if (this.questionTimer) {
             clearTimeout(this.questionTimer);
@@ -812,6 +841,9 @@ class Game {
             // Built before the first await: host-join deletes a migrated game, and
             // with it the player list, in the same tick.
             const results = {
+                // 2: `shown` and `fiftyFiftyOn` per player; `tolerance`, `endedBy`
+                // and `openMs` per question
+                schemaVersion: 2,
                 quizTitle: this.quiz.title || 'Untitled Quiz',
                 gamePin: this.pin,
                 // Same set as the final leaderboard: players removed after the
@@ -819,7 +851,9 @@ class Game {
                 results: [...this.players.values(), ...this.removedPlayers].map(player => ({
                     name: player.name,
                     score: player.score,
-                    answers: player.answers
+                    answers: player.answers,
+                    shown: player.shown,
+                    fiftyFiftyOn: player.fiftyFifty?.question
                 })),
                 startTime: this.startTime,
                 endTime: this.endTime,
@@ -839,10 +873,12 @@ class Game {
                     // Same precedence as ScoringService.getCorrectAnswerKey
                     correctAnswers: q.correctIndices || q.correctAnswers,
                     correctOrder: q.correctOrder,
+                    tolerance: q.tolerance ?? undefined,
                     isPoll: q.isPoll === true,
                     difficulty: q.difficulty || 'medium',
                     timeLimit: q.timeLimit || q.time,
-                    concepts: q.concepts || []
+                    concepts: q.concepts || [],
+                    ...this.questionLog[index]
                 }))
             };
 
@@ -877,8 +913,9 @@ class Game {
             if (concepts.length === 0) return;
             // Poll questions carry no verdict — counting them would drag mastery down
             if (question.isPoll === true) return;
-
             const answer = player.answers[qIndex];
+            // Nor do questions this player never had on screen
+            if (!answer && !player.shown.includes(qIndex)) return;
             const isCorrect = answer?.isCorrect || false;
 
             concepts.forEach(concept => {
@@ -957,6 +994,7 @@ class Game {
         this.questionStartTime = null;
         this.leaderboard = [];
         this.removedPlayers = [];
+        this.questionLog = [];
         this.isAdvancing = false;
         this.endingQuestionEarly = false;
         this.startTime = null;
@@ -969,6 +1007,8 @@ class Game {
         this.players.forEach((player) => {
             player.score = 0;
             player.answers = [];
+            player.shown = [];
+            delete player.fiftyFifty;
             // Reset power-ups if enabled
             if (this.powerUpsEnabled && player.powerUps) {
                 player.powerUps = this.createInitialPowerUpState();
