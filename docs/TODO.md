@@ -28,7 +28,7 @@ code but not reproduced.
 - [ ] **Host network dropped silently.** The server sees the old host socket as
   connected until the ping timeout, so a new game created before that does not
   get the players.
-- [ ] **Student profiles (not started, needs a decision).** Private to the
+- [ ] **Student profiles (frozen 2026-12-26, not started).** Private to the
   student and well protected. Do not open `ALLOW_SIGNUP` for students: today
   every account has teacher rights. Needed first:
   - roles. Any signed-in account can use the server's AI key and read result
