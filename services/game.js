@@ -895,59 +895,6 @@ class Game {
     }
 
     /**
-     * Calculate personal concept mastery for a specific player
-     * @param {string} playerId - Socket ID of the player
-     * @returns {Object} Concept mastery data for this player
-     */
-    calculatePlayerConceptMastery(playerId) {
-        const player = this.players.get(playerId);
-        if (!player || !player.answers) {
-            return { concepts: [], hasConcepts: false };
-        }
-
-        const conceptStats = {};
-
-        // Analyze each question's concepts and player's performance
-        this.quiz.questions.forEach((question, qIndex) => {
-            const concepts = question.concepts || [];
-            if (concepts.length === 0) return;
-            // Poll questions carry no verdict — counting them would drag mastery down
-            if (question.isPoll === true) return;
-            const answer = player.answers[qIndex];
-            // Nor do questions this player never had on screen
-            if (!answer && !player.shown.includes(qIndex)) return;
-            const isCorrect = answer?.isCorrect || false;
-
-            concepts.forEach(concept => {
-                if (!conceptStats[concept]) {
-                    conceptStats[concept] = {
-                        name: concept,
-                        total: 0,
-                        correct: 0
-                    };
-                }
-                conceptStats[concept].total++;
-                if (isCorrect) conceptStats[concept].correct++;
-            });
-        });
-
-        // Calculate mastery percentages and sort
-        const conceptList = Object.values(conceptStats)
-            .map(c => ({
-                name: c.name,
-                mastery: c.total > 0 ? Math.round((c.correct / c.total) * 100) : 0,
-                correct: c.correct,
-                total: c.total
-            }))
-            .sort((a, b) => a.mastery - b.mastery); // Weakest first
-
-        return {
-            concepts: conceptList,
-            hasConcepts: conceptList.length > 0
-        };
-    }
-
-    /**
      * Clear all active timers to prevent memory leaks
      * Called during game cleanup and when game is deleted
      */

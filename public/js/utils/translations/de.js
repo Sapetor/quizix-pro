@@ -260,7 +260,6 @@ export default {
     game_complete: 'Spiel abgeschlossen',
     your_final_rank: 'Ihr Endrang',
     top_players: 'Top-Spieler',
-    your_concept_mastery: 'Deine Konzeptbeherrschung',
     live_answer_statistics: 'Live-Antwortstatistiken',
     time_remaining: 'Time remaining',
     player_rankings: 'Player rankings',

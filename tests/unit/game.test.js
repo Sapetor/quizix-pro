@@ -757,39 +757,6 @@ describe('Game — answer statistics', () => {
     });
 });
 
-describe('Game — concept mastery', () => {
-    test('reports no concepts when the quiz has none', () => {
-        const game = makeGame({ questions: [mcQuestion()] });
-        game.addPlayer('p1', 'A');
-        const mastery = game.calculatePlayerConceptMastery('p1');
-        expect(mastery.hasConcepts).toBe(false);
-        expect(mastery.concepts).toEqual([]);
-    });
-
-    test('aggregates per-concept mastery and sorts weakest first', () => {
-        const game = makeGame({
-            questions: [
-                mcQuestion({ concepts: ['algebra'] }),
-                mcQuestion({ concepts: ['geometry'] })
-            ]
-        });
-        game.addPlayer('p1', 'A');
-        game.players.get('p1').answers = [
-            { isCorrect: true },   // algebra correct
-            { isCorrect: false }   // geometry wrong
-        ];
-        const mastery = game.calculatePlayerConceptMastery('p1');
-        expect(mastery.hasConcepts).toBe(true);
-        expect(mastery.concepts[0]).toMatchObject({ name: 'geometry', mastery: 0 });
-        expect(mastery.concepts[1]).toMatchObject({ name: 'algebra', mastery: 100 });
-    });
-
-    test('returns empty for an unknown player', () => {
-        const game = makeGame({ questions: [mcQuestion({ concepts: ['x'] })] });
-        expect(game.calculatePlayerConceptMastery('ghost').hasConcepts).toBe(false);
-    });
-});
-
 describe('Game — clearTimers / reset / cleanup', () => {
     beforeEach(() => jest.useFakeTimers());
     afterEach(() => jest.useRealTimers());

@@ -244,7 +244,6 @@ export default {
     game_complete: 'Gra Ukończona',
     your_final_rank: 'Twój Końcowy Ranking',
     top_players: 'Najlepsi Gracze',
-    your_concept_mastery: 'Twoje Opanowanie Konceptów',
     live_answer_statistics: 'Statystyki Odpowiedzi na Żywo',
     time_remaining: 'Time remaining',
     player_rankings: 'Player rankings',

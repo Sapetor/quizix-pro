@@ -1654,52 +1654,6 @@ describe('Poll question scoring via Game', () => {
         expect(game.leaderboard[0].score).toBe(1700);
         expect(game.leaderboard[1].score).toBe(0);
     });
-
-    test('concept mastery ignores poll questions entirely', () => {
-        const conceptQuiz = {
-            title: 'Concept Poll Test',
-            questions: [
-                {
-                    type: 'true-false',
-                    question: 'Opinion?',
-                    isPoll: true,
-                    difficulty: 'medium',
-                    timeLimit: 20,
-                    concepts: ['thermodynamics']
-                },
-                {
-                    type: 'multiple-choice',
-                    question: 'Graded',
-                    options: ['A', 'B'],
-                    correctIndex: 0,
-                    correctAnswer: 0,
-                    difficulty: 'medium',
-                    timeLimit: 20,
-                    concepts: ['thermodynamics']
-                }
-            ]
-        };
-        const game = new Game('host-1', conceptQuiz, mockLogger, CONFIG);
-        game.addPlayer('alice', 'Alice');
-
-        game.currentQuestion = 0;
-        game.gameState = 'question';
-        game.questionStartTime = Date.now() - 1000;
-        game.submitAnswer('alice', true, 'true-false');
-
-        game.currentQuestion = 1;
-        game.gameState = 'question';
-        game.questionStartTime = Date.now() - 1000;
-        game.submitAnswer('alice', 0, 'multiple-choice');
-
-        const mastery = game.calculatePlayerConceptMastery('alice');
-        const thermo = mastery.concepts.find(c => c.name === 'thermodynamics');
-
-        // 1 graded question, answered correctly — the poll must not make it 1/2
-        expect(thermo.total).toBe(1);
-        expect(thermo.correct).toBe(1);
-        expect(thermo.mastery).toBe(100);
-    });
 });
 
 // ─── Consensus Mode via Game ───────────────────────────────────────────────

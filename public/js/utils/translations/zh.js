@@ -248,7 +248,6 @@ export default {
     game_complete: '游戏完成',
     your_final_rank: '您的最终排名',
     top_players: '顶级玩家',
-    your_concept_mastery: '你的概念掌握程度',
     live_answer_statistics: '实时答案统计',
     time_remaining: 'Time remaining',
     player_rankings: 'Player rankings',

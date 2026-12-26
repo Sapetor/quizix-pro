@@ -5233,81 +5233,6 @@ html {
     color: var(--color-success-400, #4ade80);
 }
 
-/* --- Player Concept Mastery (Final Screen) --- */
-#player-concept-mastery {
-    width: 100%;
-    max-width: 400px;
-    margin: 20px auto;
-    padding: 16px;
-    background: var(--glass-light, rgba(255, 255, 255, 0.05));
-    border-radius: var(--border-radius, 8px);
-    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.1));
-}
-
-#player-concept-mastery h3 {
-    font-size: 1rem;
-    color: var(--text-secondary, #9ca3af);
-    margin-bottom: 12px;
-    text-align: center;
-}
-
-.concept-mastery-bars {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.concept-mastery-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.concept-mastery-row .concept-name {
-    min-width: 100px;
-    font-size: 0.85rem;
-    color: var(--text-primary, #fff);
-    text-align: right;
-}
-
-.concept-mastery-row .concept-bar-container {
-    flex: 1;
-    height: 10px;
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 5px;
-    overflow: hidden;
-}
-
-.concept-mastery-row .concept-bar {
-    height: 100%;
-    border-radius: 5px;
-    transition: width 0.5s ease;
-}
-
-.concept-mastery-row .concept-bar.mastery-excellent {
-    background: linear-gradient(90deg, #22c55e, #4ade80);
-}
-
-.concept-mastery-row .concept-bar.mastery-good {
-    background: linear-gradient(90deg, #3b82f6, #60a5fa);
-}
-
-.concept-mastery-row .concept-bar.mastery-fair {
-    background: linear-gradient(90deg, #f59e0b, #fbbf24);
-}
-
-.concept-mastery-row .concept-bar.mastery-needs-work {
-    background: linear-gradient(90deg, #ef4444, #f87171);
-}
-
-.concept-mastery-row .concept-percent {
-    min-width: 40px;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: var(--text-secondary, #9ca3af);
-    text-align: left;
-}
-
 /* --- Consensus Settings in Quiz Editor --- */
 .consensus-settings {
     margin-top: 12px;
@@ -5415,19 +5340,6 @@ html {
     background: rgba(0, 0, 0, 0.02);
 }
 
-[data-theme="light"] #player-concept-mastery {
-    background: rgba(0, 0, 0, 0.02);
-    border-color: rgba(0, 0, 0, 0.1);
-}
-
-[data-theme="light"] .concept-mastery-row .concept-name {
-    color: #1f2937;
-}
-
-[data-theme="light"] .concept-mastery-row .concept-bar-container {
-    background: rgba(0, 0, 0, 0.05);
-}
-
 [data-theme="light"] .consensus-settings {
     background: rgba(0, 0, 0, 0.02);
     border-color: rgba(0, 0, 0, 0.1);
@@ -5477,20 +5389,6 @@ html {
 
     .team-score-value {
         font-size: 2rem;
-    }
-
-    #player-concept-mastery {
-        padding: 12px;
-    }
-
-    .concept-mastery-row .concept-name {
-        min-width: 80px;
-        font-size: 0.8rem;
-    }
-
-    .concept-mastery-row .concept-percent {
-        min-width: 36px;
-        font-size: 0.8rem;
     }
 }
 

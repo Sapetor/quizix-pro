@@ -270,7 +270,6 @@ export default {
     game_complete: 'Jeu Complet',
     your_final_rank: 'Votre Rang Final',
     top_players: 'Meilleurs Joueurs',
-    your_concept_mastery: 'Votre Maîtrise des Concepts',
     live_answer_statistics: 'Statistiques de Réponses en Direct',
     time_remaining: 'Time remaining',
     player_rankings: 'Player rankings',

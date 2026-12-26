@@ -251,7 +251,6 @@ export default {
     game_complete: 'ゲーム完了',
     your_final_rank: 'あなたの最終順位',
     top_players: '上位プレイヤー',
-    your_concept_mastery: 'コンセプトの習得度',
     live_answer_statistics: 'ライブ回答統計',
     time_remaining: 'Time remaining',
     player_rankings: 'Player rankings',

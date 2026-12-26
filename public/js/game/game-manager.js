@@ -1056,15 +1056,13 @@ export class GameManager {
     /**
      * Show final results
      * @param {Array} leaderboard - Final leaderboard data
-     * @param {Object} [conceptMastery] - Optional personal concept mastery data for players
      */
-    showFinalResults(leaderboard, conceptMastery = null) {
+    showFinalResults(leaderboard) {
         // Delegate to LeaderboardManager with callback for saving results
         this.leaderboardManager.showFinalResults(
             leaderboard,
             this.socket,
-            (lb) => this.saveGameResults(lb),
-            conceptMastery
+            (lb) => this.saveGameResults(lb)
         );
     }
 

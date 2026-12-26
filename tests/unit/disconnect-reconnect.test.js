@@ -84,9 +84,6 @@ function createGameWithQuiz(state = 'question', opts = {}) {
             return { success: true };
         }),
         removePlayer: jest.fn(function (id) { this.players.delete(id); }),
-        calculatePlayerConceptMastery: jest.fn(() => ({
-            concepts: [{ name: 'Math', mastery: 50 }], hasConcepts: true
-        })),
         endQuestion: jest.fn(),
         saveResults: jest.fn(),
         cleanup: jest.fn(),
@@ -347,7 +344,7 @@ describe('Disconnect & Reconnect Logic', () => {
     // handlePlayerRejoin — finished game
     // =========================================================================
     describe('handlePlayerRejoin — finished game', () => {
-        test('sends game-end with finalLeaderboard and conceptMastery', () => {
+        test('sends game-end with the leaderboard and no statistics', () => {
             const game = createGameWithQuiz('finished');
             game.leaderboard = [{ name: 'Alice', score: 300 }, { name: 'Bob', score: 150 }];
             addDisconnectedPlayer(game, 'old-socket');
@@ -356,22 +353,7 @@ describe('Disconnect & Reconnect Logic', () => {
 
             service.handlePlayerRejoin('new-socket', '123456', 'token-bob', game, socket, io);
 
-            expect(socket.emit).toHaveBeenCalledWith('game-end', expect.objectContaining({
-                finalLeaderboard: game.leaderboard,
-                conceptMastery: expect.objectContaining({ hasConcepts: true })
-            }));
-        });
-
-        test('calls calculatePlayerConceptMastery with new socket ID', () => {
-            const game = createGameWithQuiz('finished');
-            game.leaderboard = [];
-            addDisconnectedPlayer(game, 'old-socket');
-            const socket = createMockSocket('new-socket');
-            const io = createMockIO();
-
-            service.handlePlayerRejoin('new-socket', '123456', 'token-bob', game, socket, io);
-
-            expect(game.calculatePlayerConceptMastery).toHaveBeenCalledWith('new-socket');
+            expect(socket.emit).toHaveBeenCalledWith('game-end', { finalLeaderboard: game.leaderboard });
         });
     });
 

@@ -754,10 +754,8 @@ class PlayerManagementService {
 
         // If game already finished, send final results immediately
         if (game.gameState === 'finished' && game.leaderboard) {
-            const conceptMastery = game.calculatePlayerConceptMastery(newSocketId);
             socket.emit('game-end', {
-                finalLeaderboard: game.leaderboard,
-                conceptMastery: conceptMastery
+                finalLeaderboard: game.leaderboard
             });
             this.logger.info(`Sent final results to late-rejoining player ${foundPlayer.name} in game ${pin}`);
         }

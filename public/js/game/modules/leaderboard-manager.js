@@ -69,7 +69,6 @@ export class LeaderboardManager {
      * @param {Array} leaderboard - Final leaderboard
      * @param {Object} socket - Socket for player identification
      * @param {Function} saveResultsCallback - Callback to save results
-     * @param {Object|null} conceptMastery - Personal concept mastery data for player
      */
     /**
      * Dismiss the per-question result modal before showing a results screen.
@@ -87,7 +86,7 @@ export class LeaderboardManager {
         modalFeedback.clearContent();
     }
 
-    showFinalResults(leaderboard, socket, saveResultsCallback, conceptMastery = null) {
+    showFinalResults(leaderboard, socket, saveResultsCallback) {
         logger.debug('showFinalResults called with leaderboard:', leaderboard);
 
         this.dismissResultModal();
@@ -105,7 +104,7 @@ export class LeaderboardManager {
         if (gameState.isHost) {
             this.showHostFinalResults(leaderboard, saveResultsCallback);
         } else {
-            this.showPlayerFinalResults(leaderboard, socket, conceptMastery);
+            this.showPlayerFinalResults(leaderboard, socket);
         }
 
         this.stateManager.endGame();
@@ -160,13 +159,12 @@ export class LeaderboardManager {
      * Show player final screen
      * @param {Array} leaderboard - Final leaderboard
      * @param {Object} socket - Socket for player identification
-     * @param {Object|null} conceptMastery - Personal concept mastery data
      */
-    showPlayerFinalResults(leaderboard, socket, conceptMastery = null) {
+    showPlayerFinalResults(leaderboard, socket) {
         logger.debug('PLAYER: Showing player final screen with confetti');
 
         this.playGameEndingFanfare();
-        this.showPlayerFinalScreen(leaderboard, socket, conceptMastery);
+        this.showPlayerFinalScreen(leaderboard, socket);
     }
 
     /**
@@ -242,9 +240,8 @@ export class LeaderboardManager {
      * Show player final screen
      * @param {Array} leaderboard - Final leaderboard
      * @param {Object} socket - Socket for player ID
-     * @param {Object|null} conceptMastery - Personal concept mastery data
      */
-    showPlayerFinalScreen(leaderboard, socket, conceptMastery = null) {
+    showPlayerFinalScreen(leaderboard, socket) {
         logger.debug('showPlayerFinalScreen called with:', leaderboard);
 
         let playerPosition = -1;
@@ -269,66 +266,10 @@ export class LeaderboardManager {
         dom.setContent('final-score', `${playerScore} ${getTranslation('points')}`);
 
         this.updateFinalLeaderboard(leaderboard.slice(0, 3));
-        this.displayConceptMastery(conceptMastery);
         this.showGameCompleteConfetti();
 
         logger.debug('Switching to player-final-screen');
         this.uiManager.showScreen('player-final-screen');
-    }
-
-    /**
-     * Display personal concept mastery on player final screen
-     * @param {Object|null} conceptMastery - Concept mastery data
-     */
-    displayConceptMastery(conceptMastery) {
-        const container = document.getElementById('player-concept-mastery');
-        if (!container) return;
-
-        // Hide if no concept data
-        if (!conceptMastery?.hasConcepts || !conceptMastery.concepts?.length) {
-            container.classList.add('hidden');
-            return;
-        }
-
-        container.classList.remove('hidden');
-
-        // Sort concepts by mastery (weakest first for actionable feedback)
-        const sortedConcepts = [...conceptMastery.concepts].sort((a, b) => a.mastery - b.mastery);
-
-        // Build mastery bars
-        const barsHtml = sortedConcepts.map(concept => {
-            const masteryPercent = Math.round(concept.mastery);
-            const colorClass = this.getMasteryColorClass(masteryPercent);
-
-            return `
-                <div class="concept-mastery-row">
-                    <span class="concept-name">${escapeHtml(concept.name)}</span>
-                    <div class="concept-bar-container">
-                        <div class="concept-bar ${colorClass}" style="width: ${masteryPercent}%"></div>
-                    </div>
-                    <span class="concept-percent">${masteryPercent}%</span>
-                </div>
-            `;
-        }).join('');
-
-        container.innerHTML = `
-            <h3 data-translate="your_concept_mastery">${getTranslation('your_concept_mastery') || 'Your Concept Mastery'}</h3>
-            <div class="concept-mastery-bars">
-                ${barsHtml}
-            </div>
-        `;
-    }
-
-    /**
-     * Get CSS color class for mastery percentage
-     * @param {number} percent - Mastery percentage
-     * @returns {string} CSS class name
-     */
-    getMasteryColorClass(percent) {
-        if (percent >= 80) return 'mastery-excellent';
-        if (percent >= 60) return 'mastery-good';
-        if (percent >= 40) return 'mastery-fair';
-        return 'mastery-needs-work';
     }
 
     /**

@@ -122,13 +122,3 @@ test('questions that never ran have no ending, and a rematch starts clean', asyn
     expect(results[0].shown).toEqual([1]);
     expect(questions.map(q => q.endedBy)).toEqual([undefined, 'timeout', undefined, undefined]);
 });
-
-test('the final concept mastery of a player skips questions that never reached them', () => {
-    game.quiz.questions = [{ ...MC, concepts: ['x'] }, { ...MC, concepts: ['x', 'y'] }, { ...MC, concepts: ['z'] }];
-    join('a', 'Ana');
-    start(0);
-    game.submitAnswer('a', 1, 'multiple-choice');
-    start(1); // shown, no answer
-    const { concepts } = game.calculatePlayerConceptMastery('a');
-    expect(concepts.map(c => [c.name, c.correct, c.total])).toEqual([['y', 0, 1], ['x', 1, 2]]);
-});

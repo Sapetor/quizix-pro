@@ -155,6 +155,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `multiple_correct` label shortened to "Multi-Select" (en) with short forms in the other 8 locales, so it no longer ellipsises on 390px phones. `index.html` option text updated to match.
 
 ### Changed
+- Students no longer see their score per concept at the end of a game, and the server no longer sends it. Statistics are for the teacher.
 - The advice "strengthen concept A to improve concept B" is removed from the analytics. It was based on students being weak in both, which does not show that one depends on the other.
 - Consensus mode is labelled experimental in all nine languages and in the README.
 - The POST /api/save-quiz handler is in routes/quiz-management.js (createSaveQuizHandler) and is covered by unit tests; server.js mounts it.

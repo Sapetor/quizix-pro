@@ -858,7 +858,7 @@ Host only, no payload. Accepted only while the game is revealing a question (man
 - `hide-next-button` (to host)
 - `show-leaderboard` (to room) when `showLeaderboardBetweenQuestions` is on
 - `question-start`: Next question data (same format as above)
-- `game-end`: If no more questions. The host gets `{ "finalLeaderboard": [...] }`; each connected player gets `{ "finalLeaderboard": [...], "conceptMastery": {...} }`. Results are saved to `results/` at this point.
+- `game-end`: If no more questions. The host and each connected player get `{ "finalLeaderboard": [...] }`. Results are saved to `results/` at this point.
 
 #### Client -> Server: `leave-game`
 Player leaves the game voluntarily. The player is removed immediately.

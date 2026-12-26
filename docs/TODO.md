@@ -28,6 +28,17 @@ code but not reproduced.
 - [ ] **Host network dropped silently.** The server sees the old host socket as
   connected until the ping timeout, so a new game created before that does not
   get the players.
+- [ ] **Student profiles (not started, needs a decision).** Private to the
+  student and well protected. Do not open `ALLOW_SIGNUP` for students: today
+  every account has teacher rights. Needed first:
+  - roles. Any signed-in account can use the server's AI key and read result
+    files without an owner (420 of the 445 local files on 2026-12-26);
+  - HTTPS. On a plain `http://` LAN address the password and the session cookie
+    can be read on the network;
+  - password change and reset, account deletion, and server-side sign-out
+    (session cookies stay valid for 30 days);
+  - a login limit that a class behind one address does not reach (now 10
+    attempts a minute per address).
 - [ ] **Gemini and OpenAI requests** for the models of December 2026 have been
   tested with mocked responses only. Claude Haiku 5.5 was tested for real on
   2026-12-25.
