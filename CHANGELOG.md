@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Earlier on this branch (commit fc2ff1c): SheetJS vendored, signup gated, manim and container hardening, `unsafe-inline` dropped from the CSP.
 
 ### Fixed
+- A student who lost the connection more than two minutes after joining could not reconnect, in the lobby or during a game: the phone stayed on "reconnecting". The two minutes now start when the connection is lost or the page is reloaded.
+- A student who loses the connection in the lobby keeps the place for two minutes, like during a game. The host sees the name dimmed and it does not count in "in the room". Until the time runs out, another device cannot use the same name. A student who never comes back before the first question is not in the results.
 - Success rates count the students who were asked. Before, a student who gave no answer was left out of the rate per question, and a late joiner was marked wrong on questions from before they joined. Files saved before this version do not record who saw a question, so there it counts for every student once anybody answered it: some rates per question in old sessions are lower than shown before, and comparing an old session with a new one can favour the new one. Rates of whole games in old files are unchanged.
 - Comparison of sessions: questions are matched by content instead of position, so shuffled or edited quizzes no longer compare different questions. A trend is named only when the change is larger than chance would explain.
 - Analytics: warnings need at least 5 students, take guessing into account and depend on the question's time limit. Questions and concepts that were never reached show no rate instead of 0%.

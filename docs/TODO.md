@@ -93,11 +93,10 @@ the same session are struck through in the sections below.
   (`Date.now()` at startup) on every `/sw.js` request, so each server restart
   invalidates the cache; the static `BUILD_STAMP` fallback was refreshed by
   `npm run build` in cfe5705.
-- [ ] **Lobby disconnect removes the player immediately.** A player who loses
-  the connection in the lobby cannot rejoin (`rejoin-failed`), and the host
-  gets no `host-disconnected` broadcast in the lobby. The reconnection overlay
-  still appears for that player. Design decision: either accept it and skip
-  the overlay in the lobby, or add a grace period.
+- [x] ~~**Lobby disconnect removes the player immediately.**~~ Fixed 2026-12-26:
+  same two-minute grace period as during a game.
+- [ ] **A host who loses the connection in the lobby loses the game.** The
+  server deletes it at once, with no `host-disconnected` and no grace period.
 - [ ] **Coverage gaps for the End Round work.** Unit tests cover the consensus
   lock (`tests/unit/end-round-consensus-lock.test.js`, 5 cases). No e2e test
   checks the End Round label (`ending_round`) or the consensus award in a

@@ -692,6 +692,17 @@ class Game {
     }
 
     /**
+     * Everyone who belongs in the final standings and the results. Players
+     * removed after the disconnect grace period keep what they earned. Somebody
+     * who dropped before the first question and never came back did not play.
+     * @returns {Array<Object>} Player records
+     */
+    getParticipants() {
+        return [...this.players.values(), ...this.removedPlayers]
+            .filter(p => !p.disconnected || p.shown?.length > 0);
+    }
+
+    /**
      * Update the leaderboard
      * Sorts by score (descending), then by total time (ascending) as tiebreaker
      *
@@ -702,13 +713,7 @@ class Game {
      * by design, not a bug.
      */
     updateLeaderboard() {
-        // Combine active players and removed players (who disconnected and grace period expired)
-        const allPlayers = [
-            ...Array.from(this.players.values()),
-            ...this.removedPlayers
-        ];
-
-        const playersWithTime = allPlayers.map(player => ({
+        const playersWithTime = this.getParticipants().map(player => ({
             player,
             totalTime: Object.values(player.answers || {}).reduce((sum, ans) => sum + (ans.timeMs || 0), 0)
         }));
@@ -846,9 +851,8 @@ class Game {
                 schemaVersion: 2,
                 quizTitle: this.quiz.title || 'Untitled Quiz',
                 gamePin: this.pin,
-                // Same set as the final leaderboard: players removed after the
-                // disconnect grace period keep the score and answers they earned.
-                results: [...this.players.values(), ...this.removedPlayers].map(player => ({
+                // Same set as the final leaderboard
+                results: this.getParticipants().map(player => ({
                     name: player.name,
                     score: player.score,
                     answers: player.answers,

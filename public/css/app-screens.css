@@ -234,6 +234,12 @@
     white-space: nowrap;
 }
 
+/* Connection lost: the place is kept while the phone tries to come back */
+#game-lobby .player-item.disconnected {
+    border-style: dashed;
+    opacity: 0.5;
+}
+
 #game-lobby .player-item.placeholder {
     border-style: dashed;
     justify-content: center;

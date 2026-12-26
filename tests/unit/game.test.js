@@ -686,7 +686,7 @@ describe('Game — leaderboard', () => {
         alice.deviceId = 'device-alice-secret';
         alice.answers = { 0: { answer: 2, timeMs: 1000 } };
         game.players.get('p2').sessionToken = 'token-bob-secret';
-        game.removedPlayers.push({ id: 'p3', name: 'Gone', score: 50, answers: { 0: { answer: 1 } }, disconnected: true });
+        game.removedPlayers.push({ id: 'p3', name: 'Gone', score: 50, answers: { 0: { answer: 1 } }, shown: [0], disconnected: true });
 
         game.updateLeaderboard();
 

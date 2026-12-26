@@ -214,7 +214,13 @@ class PlayerManagementService {
         // and the saved results showed the name twice, and a leaver could answer
         // the current question again.
         const returning = this._findResumablePlayer(game, name, deviceId);
-        if (returning) {
+        if (returning && game.gameState === 'lobby') {
+            // Nothing to resume before the game starts: the new join replaces the
+            // entry, so a student who reopened the page to fix the name gets it.
+            clearTimeout(this.disconnectTimers.get(returning.sessionToken));
+            this.disconnectTimers.delete(returning.sessionToken);
+            game.removePlayer(returning.id);
+        } else if (returning) {
             // A removed record goes back under its old id as a disconnected entry,
             // so handlePlayerRejoin moves it, its answer mapping and its proposal
             // to this socket and resyncs the question state.
@@ -426,9 +432,9 @@ class PlayerManagementService {
             // decline to end the question early. See QuestionFlowService.flushAnswerCount.
             game.disconnectEpoch++;
 
-            // If game is active (not lobby) and disconnect is not intentional,
-            // mark player as disconnected instead of removing them
-            if (!intentional && gamePlayer && gamePlayer.sessionToken && game.gameState !== 'lobby') {
+            // If the disconnect is not intentional, mark player as disconnected
+            // instead of removing them, in the lobby too
+            if (!intentional && gamePlayer && gamePlayer.sessionToken) {
                 gamePlayer.disconnected = true;
                 gamePlayer.disconnectedAt = Date.now();
                 gamePlayer.oldSocketId = socketId;

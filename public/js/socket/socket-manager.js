@@ -189,6 +189,7 @@ export class SocketManager {
                     }
                 } else {
                     this._isReconnecting = true;
+                    this._restartReconnectExpiry();
                     this._showReconnectionOverlay();
                 }
             }
@@ -700,7 +701,7 @@ export class SocketManager {
             if (this.uiManager.currentScreen === 'player-lobby') {
                 const lobbyPlayerCount = this._getElement('player-lobby-player-count');
                 if (lobbyPlayerCount && data.players) {
-                    lobbyPlayerCount.textContent = data.players.length;
+                    lobbyPlayerCount.textContent = data.players.filter(p => !p.disconnected).length;
                 }
             }
         });
@@ -977,6 +978,9 @@ export class SocketManager {
 
         // Rejoin banner button handlers (cleaned up via abortController on disconnect)
         const signal = this.abortController.signal;
+
+        // A reload drops the connection without a 'disconnect' event on this page
+        window.addEventListener('pagehide', () => this._restartReconnectExpiry(), { signal });
 
         const rejoinBtn = this._getElement('rejoin-banner-btn');
         if (rejoinBtn) {
@@ -1352,6 +1356,19 @@ export class SocketManager {
      */
     reconnect() {
         this.socket.connect();
+    }
+
+    /**
+     * Count the reconnect time from now. The server's grace period starts when the
+     * connection is lost, not when the player joined.
+     */
+    _restartReconnectExpiry() {
+        try {
+            const data = JSON.parse(sessionStorage.getItem(RECONNECT_KEY) || 'null');
+            if (data) sessionStorage.setItem(RECONNECT_KEY, JSON.stringify({ ...data, savedAt: Date.now() }));
+        } catch (e) {
+            logger.warn('Failed to refresh reconnection data:', e);
+        }
     }
 
     /**

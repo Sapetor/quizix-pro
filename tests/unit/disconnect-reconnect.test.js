@@ -567,7 +567,7 @@ describe('Disconnect & Reconnect Logic', () => {
             expect(game.removePlayer).toHaveBeenCalledWith('player-1');
         });
 
-        test('timer NOT set on lobby disconnect', () => {
+        test('a dropped connection in the lobby gets the grace period too', () => {
             const game = createGameWithQuiz('lobby');
             const socket = createMockSocket('player-1');
             const io = createMockIO();
@@ -576,9 +576,9 @@ describe('Disconnect & Reconnect Logic', () => {
 
             service.handlePlayerDisconnect('player-1', game, io, false);
 
-            // Lobby disconnects remove player immediately
-            expect(service.disconnectTimers.size).toBe(0);
-            expect(game.removePlayer).toHaveBeenCalledWith('player-1');
+            expect(service.disconnectTimers.size).toBe(1);
+            expect(game.removePlayer).not.toHaveBeenCalled();
+            expect(game.players.get('player-1').disconnected).toBe(true);
         });
 
         test('_finalizePlayerRemoval called after 2 minutes', () => {

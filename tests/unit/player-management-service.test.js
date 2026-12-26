@@ -210,7 +210,7 @@ describe('PlayerManagementService', () => {
     });
 
     describe('handlePlayerDisconnect', () => {
-        test('should remove player from game and registry', () => {
+        test('should remove a player who leaves from game and registry', () => {
             const socket = createMockSocket();
             const io = createMockIO();
             const game = createMockGame();
@@ -219,7 +219,7 @@ describe('PlayerManagementService', () => {
             playerService.handlePlayerJoin(socket.id, '123456', 'Player1', game, socket, io);
 
             // Then disconnect
-            playerService.handlePlayerDisconnect(socket.id, game, io);
+            playerService.handlePlayerDisconnect(socket.id, game, io, true);
 
             expect(game.removePlayer).toHaveBeenCalledWith(socket.id);
             expect(playerService.getPlayer(socket.id)).toBeUndefined();
@@ -284,7 +284,7 @@ describe('PlayerManagementService', () => {
             jest.advanceTimersByTime(500);
 
             io.emit.mockClear();
-            playerService.handlePlayerDisconnect(s2.id, game, io);
+            playerService.handlePlayerDisconnect(s2.id, game, io, true);
             jest.advanceTimersByTime(500);
 
             const disconnectCalls = io.emit.mock.calls.filter(c => c[0] === 'player-disconnected');

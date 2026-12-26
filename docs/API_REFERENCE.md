@@ -653,7 +653,7 @@ Confirms successful connection.
 
 #### Client -> Server: `disconnect`
 Triggered when client disconnects. Server handles:
-- Player disconnect: in an active game the player is marked disconnected and kept for 2 minutes so `player-rejoin` can restore the score; in the lobby the player is removed. The room gets `player-list-update` and `player-disconnected` (`{ playerName }`).
+- Player disconnect: the player is marked disconnected and kept for 2 minutes, in the lobby and during a game, so `player-rejoin` can restore the place and the score. The room gets `player-list-update` and `player-disconnected` (`{ playerName }`).
 - Host disconnect during an active game: players get `host-disconnected` (`{ graceMs: 30000 }`). If the host does not send `host-rejoin` within 30 seconds, the game moves to pending migration, players get `host-preparing-new-game` (`{ graceMs: 120000 }`), and after 2 more minutes without a new game they get `game-ended`.
 - Host disconnect in the lobby: the game is deleted and players get `game-ended` (`{ reason: "Host disconnected" }`). Players registered in the host session wait in the session room for 2 minutes before `session-released`.
 - Orphaned game cleanup.

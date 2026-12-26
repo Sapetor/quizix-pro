@@ -477,3 +477,83 @@ describe('session token and device id stay on the server', () => {
         }
     });
 });
+
+describe('connection lost in the lobby', () => {
+    const GRACE = 2 * 60 * 1000 + 1000;
+    const dropped = (device = crypto.randomUUID()) => {
+        ctx = setup();
+        const p1 = ctx.connect('p1');
+        ctx.join(p1, 'Al', device);
+        ctx.join(ctx.connect('p2'), 'Bo', crypto.randomUUID());
+        const token = last(p1, 'player-joined').sessionToken;
+        p1.handlers['disconnect']();
+        const rejoin = (id) => {
+            const socket = ctx.connect(id);
+            socket.handlers['player-rejoin']({ pin: ctx.game.pin, sessionToken: token });
+            return socket;
+        };
+        return { ...ctx, rejoin };
+    };
+    const names = (game) => [...game.players.values()].map(p => p.name).sort();
+
+    it('keeps the place, marks it for the host, and the phone gets it back', () => {
+        const { game, io, rejoin } = dropped();
+        jest.advanceTimersByTime(1000);
+        const roster = io.toEmits.filter(e => e.event === 'player-list-update').pop().data.players;
+        expect(roster.find(p => p.name === 'Al').disconnected).toBe(true);
+
+        const back = rejoin('p1-new');
+        expect(last(back, 'rejoin-success')).toMatchObject({ playerName: 'Al', gameStatus: 'lobby' });
+        expect(names(game)).toEqual(['Al', 'Bo']);
+        expect(game.players.get('p1-new').disconnected).toBe(false);
+        jest.advanceTimersByTime(GRACE);
+        expect(names(game)).toEqual(['Al', 'Bo']);
+    });
+
+    it('joining again by hand replaces the entry, with the name typed this time', () => {
+        const device = crypto.randomUUID();
+        const { game, connect, join, playerManagementService } = dropped(device);
+        const again = connect('p1-new');
+        join(again, 'Alan', device);
+        expect(last(again, 'player-joined')).toMatchObject({ playerName: 'Alan' });
+        expect(names(game)).toEqual(['Alan', 'Bo']);
+        expect(playerManagementService.disconnectTimers.size).toBe(0);
+    });
+
+    it('frees the place when the time runs out', () => {
+        const { game, connect, join, rejoin } = dropped();
+        jest.advanceTimersByTime(GRACE);
+        expect(names(game)).toEqual(['Bo']);
+        expect(game.removedPlayers).toHaveLength(0);
+        expect(last(rejoin('late'), 'rejoin-failed')).toBeTruthy();
+        const other = connect('other');
+        join(other, 'Al', crypto.randomUUID());
+        expect(last(other, 'player-joined')).toBeTruthy();
+    });
+
+    it('gets the running question when the game started meanwhile', () => {
+        const { startQuestion, rejoin, game } = dropped();
+        startQuestion(0);
+        const back = rejoin('p1-new');
+        expect(last(back, 'question-start')).toMatchObject({ questionNumber: 1, alreadyAnswered: false });
+        expect(game.players.get('p1-new').shown).toEqual([0]);
+    });
+
+    it.each([['before', true], ['after', false]])(
+        'a student who never saw a question is not in the results (game ends %s the time runs out)',
+        async (_label, early) => {
+            const { startQuestion, game, savedResults } = dropped();
+            startQuestion(0);
+            if (!early) jest.advanceTimersByTime(GRACE);
+            game.updateLeaderboard();
+            expect(game.leaderboard.map(p => p.name)).toEqual(['Bo']);
+            expect((await savedResults()).results.map(r => r.name)).toEqual(['Bo']);
+        });
+
+    it('leaves no timer behind when the host closes the lobby', () => {
+        const { game, io, playerManagementService } = dropped();
+        expect(playerManagementService.disconnectTimers.size).toBe(1);
+        playerManagementService.handleHostDisconnect(game, io);
+        expect(playerManagementService.disconnectTimers.size).toBe(0);
+    });
+});

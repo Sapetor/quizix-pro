@@ -260,9 +260,8 @@ export class LeaderboardManager {
             });
         }
 
-        if (playerPosition > 0) {
-            dom.setContent('final-position', `#${playerPosition}`);
-        }
+        // A player who never saw a question is not in the standings
+        dom.setContent('final-position', playerPosition > 0 ? `#${playerPosition}` : '–');
         dom.setContent('final-score', `${playerScore} ${getTranslation('points')}`);
 
         this.updateFinalLeaderboard(leaderboard.slice(0, 3));

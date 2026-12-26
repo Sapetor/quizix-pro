@@ -1150,7 +1150,7 @@ export class GameManager {
 
         players.forEach((player, idx) => {
             const playerElement = document.createElement('div');
-            playerElement.className = 'player-item';
+            playerElement.className = player.disconnected ? 'player-item disconnected' : 'player-item';
             const color = chipColors[idx % chipColors.length];
             playerElement.style.setProperty('--chip-color', color);
             const name = player.name || '';
@@ -1165,16 +1165,20 @@ export class GameManager {
             playersListElement.appendChild(playerElement);
         });
 
+        // Players who lost the connection keep their chip, dimmed, but are not
+        // in the room
+        const connectedCount = players.filter(p => !p.disconnected).length;
+
         // Update the editorial "N in the room" headline if present
         const headlineCount = document.getElementById('lobby-headline-count');
-        if (headlineCount) headlineCount.textContent = players.length;
+        if (headlineCount) headlineCount.textContent = connectedCount;
 
         // Update player count in lobby with animation
         const lobbyPlayerCount = dom.get('lobby-player-count');
         if (lobbyPlayerCount) {
             // Add a simple scale animation for number changes
             const currentCount = parseInt(lobbyPlayerCount.textContent) || 0;
-            const newCount = players.length;
+            const newCount = connectedCount;
 
             if (currentCount !== newCount) {
                 // Write the number immediately: the old 150ms delay left this count
@@ -1191,7 +1195,7 @@ export class GameManager {
         // Update legacy player count (for compatibility) - but check if element exists
         const legacyPlayerCount = dom.get('player-count');
         if (legacyPlayerCount) {
-            dom.setContent('player-count', players.length);
+            dom.setContent('player-count', connectedCount);
         }
     }
 
