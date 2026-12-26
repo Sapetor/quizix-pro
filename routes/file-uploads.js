@@ -38,11 +38,10 @@ const PDF_MAX_CHARS = 1000000;
 // Inflated size of the XML parts mammoth reads (same caps as the PPTX slides).
 const DOCX_MAX_PART_BYTES = 5 * 1024 * 1024;
 const DOCX_MAX_TOTAL_BYTES = 20 * 1024 * 1024;
-// One extraction per client, so a single client cannot hold every worker slot.
-const extractionClientsInFlight = new Set();
 
-function extractPdfText(buffer, timeoutMs) {
+function extractPdfText(clientIP, buffer, timeoutMs) {
     return runExtractionWorker(
+        clientIP,
         PDF_WORKER_PATH,
         { data: new Uint8Array(buffer), maxPages: PDF_MAX_PAGES, maxChars: PDF_MAX_CHARS },
         timeoutMs,
@@ -50,8 +49,9 @@ function extractPdfText(buffer, timeoutMs) {
     );
 }
 
-function extractDocxText(buffer, timeoutMs) {
+function extractDocxText(clientIP, buffer, timeoutMs) {
     return runExtractionWorker(
+        clientIP,
         DOCX_WORKER_PATH,
         { data: new Uint8Array(buffer), maxPartBytes: DOCX_MAX_PART_BYTES, maxTotalBytes: DOCX_MAX_TOTAL_BYTES },
         timeoutMs,
@@ -385,20 +385,17 @@ function createFileUploadRoutes(options) {
             }
 
             const clientIP = getClientIp(req);
-            if (extractionBusy() || extractionClientsInFlight.has(clientIP)) {
+            if (extractionBusy(clientIP)) {
                 return res.status(503).json({ error: 'PDF extraction busy, try again shortly', messageKey: 'error_rate_limited' });
             }
 
             let text, pages;
-            extractionClientsInFlight.add(clientIP);
             try {
-                ({ text, pages } = await extractPdfText(req.file.buffer, pdfTimeoutMs));
+                ({ text, pages } = await extractPdfText(clientIP, req.file.buffer, pdfTimeoutMs));
             } catch (error) {
                 if (error.message.includes('timed out')) throw error;
                 logger.warn('PDF extraction failed:', error.message);
                 return res.status(400).json({ error: 'Failed to extract text from PDF', messageKey: 'error_pdf_extraction_failed' });
-            } finally {
-                extractionClientsInFlight.delete(clientIP);
             }
 
             logger.info(`PDF extracted: ${req.file.originalname}, ${pages} pages, ${text.length} chars`);
@@ -452,21 +449,18 @@ function createFileUploadRoutes(options) {
             }
 
             const clientIP = getClientIp(req);
-            if (extractionBusy() || extractionClientsInFlight.has(clientIP)) {
+            if (extractionBusy(clientIP)) {
                 return res.status(503).json({ error: 'DOCX extraction busy, try again shortly', messageKey: 'error_rate_limited' });
             }
 
             let text;
-            extractionClientsInFlight.add(clientIP);
             try {
-                ({ text } = await extractDocxText(req.file.buffer, docxTimeoutMs));
+                ({ text } = await extractDocxText(clientIP, req.file.buffer, docxTimeoutMs));
             } catch (error) {
                 if (error.message.includes('timed out')) throw error;
                 // Not a DOCX, a part over the inflated-size cap, or the worker ran out of heap
                 logger.warn('DOCX extraction failed:', error.message);
                 return res.status(400).json({ error: 'Failed to extract text from DOCX', messageKey: 'error_docx_extraction_failed' });
-            } finally {
-                extractionClientsInFlight.delete(clientIP);
             }
 
             const wordCount = text.split(/\s+/).filter(w => w.length > 0).length;

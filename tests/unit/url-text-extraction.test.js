@@ -6,7 +6,7 @@ const path = require('path');
 const { extractionBusy, runExtractionWorker } = require('../../utils/extraction-worker');
 
 const WORKER = path.join(__dirname, '../../utils/html-text-worker.mjs');
-const extract = (html, timeoutMs = 10000) => runExtractionWorker(WORKER, { html }, timeoutMs, 'too slow');
+const extract = (html, timeoutMs = 10000) => runExtractionWorker('client', WORKER, { html }, timeoutMs, 'too slow');
 const LONG = 'The quadratic formula gives the roots of any quadratic equation, and the discriminant tells how many are real.';
 
 test('keeps the article, with paragraphs on their own lines', async () => {
@@ -45,10 +45,20 @@ test.each([
 
     expect(outcome).toBe('read');
     expect(ticks).toBeGreaterThan(0);
-    expect(extractionBusy()).toBe(false);
+    expect(extractionBusy('client')).toBe(false);
 }, 15000);
 
 test('a page that takes too long is given up', async () => {
     await expect(extract('<p>word</p>'.repeat(400000), 5)).rejects.toThrow('too slow');
-    expect(extractionBusy()).toBe(false);
+    expect(extractionBusy('client')).toBe(false);
+});
+
+test('one client gets one slot, and two clients take all', async () => {
+    const run = (client) => runExtractionWorker(client, WORKER, { html: 'x' }, 10000, 'too slow');
+    const first = run('a');
+    expect([extractionBusy('a'), extractionBusy('b')]).toEqual([true, false]);
+    const second = run('b');
+    expect(extractionBusy('c')).toBe(true);
+    await Promise.all([first, second]);
+    expect(extractionBusy('a')).toBe(false);
 });

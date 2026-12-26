@@ -1012,12 +1012,12 @@ function createAIGenerationRoutes(options) {
                 }
                 clearTimeout(timeoutId);
 
-                if (extractionBusy()) {
+                if (extractionBusy(clientIP)) {
                     return res.status(503).json({ error: 'URL extraction busy, try again shortly', messageKey: 'error_rate_limited' });
                 }
 
                 const { text, title } = await runExtractionWorker(
-                    HTML_WORKER_PATH, { html }, HTML_PARSE_TIMEOUT_MS, HTML_PARSE_TIMED_OUT
+                    clientIP, HTML_WORKER_PATH, { html }, HTML_PARSE_TIMEOUT_MS, HTML_PARSE_TIMED_OUT
                 );
                 const wordCount = text.split(/\s+/).filter(w => w.length > 0).length;
 

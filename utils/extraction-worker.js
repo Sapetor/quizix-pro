@@ -6,16 +6,17 @@ const { Worker } = require('worker_threads');
 
 const WORKER_HEAP_MB = 256;
 const MAX_CONCURRENT = 2;
-let activeWorkers = 0;
+// One extraction per client, so a single client cannot hold every slot.
+const activeClients = new Set();
 
-/** Are all extraction slots taken? Check before calling runExtractionWorker(). */
-function extractionBusy() {
-    return activeWorkers >= MAX_CONCURRENT;
+/** Must this client wait? Check before calling runExtractionWorker(). */
+function extractionBusy(clientIP) {
+    return activeClients.size >= MAX_CONCURRENT || activeClients.has(clientIP);
 }
 
-function runExtractionWorker(workerPath, workerData, timeoutMs, timeoutMessage) {
+function runExtractionWorker(clientIP, workerPath, workerData, timeoutMs, timeoutMessage) {
     return new Promise((resolve, reject) => {
-        activeWorkers++;
+        activeClients.add(clientIP);
         const worker = new Worker(workerPath, {
             workerData,
             resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB }
@@ -25,7 +26,7 @@ function runExtractionWorker(workerPath, workerData, timeoutMs, timeoutMessage) 
             if (settled) return;
             settled = true;
             clearTimeout(timer);
-            activeWorkers--;
+            activeClients.delete(clientIP);
             worker.terminate();
             fn(value);
         };
