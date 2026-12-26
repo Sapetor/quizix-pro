@@ -5,8 +5,8 @@ const path = require('path');
 const fs = require('fs');
 const sharp = require('sharp');
 const JSZip = require('jszip');
-const { Worker } = require('worker_threads');
 const { getClientIp } = require('../middleware/client-ip');
+const { extractionBusy, runExtractionWorker } = require('../utils/extraction-worker');
 
 // Same guard the other route modules use to decide whether raw error text may
 // go back to the client.
@@ -38,34 +38,8 @@ const PDF_MAX_CHARS = 1000000;
 // Inflated size of the XML parts mammoth reads (same caps as the PPTX slides).
 const DOCX_MAX_PART_BYTES = 5 * 1024 * 1024;
 const DOCX_MAX_TOTAL_BYTES = 20 * 1024 * 1024;
-const EXTRACTION_WORKER_HEAP_MB = 256;
-const EXTRACTION_MAX_CONCURRENT = 2;
-let activeExtractionWorkers = 0;
 // One extraction per client, so a single client cannot hold every worker slot.
 const extractionClientsInFlight = new Set();
-
-function runExtractionWorker(workerPath, workerData, timeoutMs, timeoutMessage) {
-    return new Promise((resolve, reject) => {
-        activeExtractionWorkers++;
-        const worker = new Worker(workerPath, {
-            workerData,
-            resourceLimits: { maxOldGenerationSizeMb: EXTRACTION_WORKER_HEAP_MB }
-        });
-        let settled = false;
-        const finish = (fn, value) => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            activeExtractionWorkers--;
-            worker.terminate();
-            fn(value);
-        };
-        const timer = setTimeout(() => finish(reject, new Error(timeoutMessage)), timeoutMs);
-        worker.once('message', result => finish(resolve, result));
-        worker.once('error', error => finish(reject, error));
-        worker.once('exit', code => finish(reject, new Error(`Extraction worker exited with code ${code}`)));
-    });
-}
 
 function extractPdfText(buffer, timeoutMs) {
     return runExtractionWorker(
@@ -411,7 +385,7 @@ function createFileUploadRoutes(options) {
             }
 
             const clientIP = getClientIp(req);
-            if (activeExtractionWorkers >= EXTRACTION_MAX_CONCURRENT || extractionClientsInFlight.has(clientIP)) {
+            if (extractionBusy() || extractionClientsInFlight.has(clientIP)) {
                 return res.status(503).json({ error: 'PDF extraction busy, try again shortly', messageKey: 'error_rate_limited' });
             }
 
@@ -478,7 +452,7 @@ function createFileUploadRoutes(options) {
             }
 
             const clientIP = getClientIp(req);
-            if (activeExtractionWorkers >= EXTRACTION_MAX_CONCURRENT || extractionClientsInFlight.has(clientIP)) {
+            if (extractionBusy() || extractionClientsInFlight.has(clientIP)) {
                 return res.status(503).json({ error: 'DOCX extraction busy, try again shortly', messageKey: 'error_rate_limited' });
             }
 

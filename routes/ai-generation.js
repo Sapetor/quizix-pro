@@ -1,8 +1,11 @@
 const express = require('express');
+const path = require('path');
+const { Agent } = require('undici');
 const dnsModule = require('dns');
 const dns = dnsModule.promises;
 const { requireUser } = require('../middleware/attach-user');
 const { getClientIp, isDirectLocalClient } = require('../middleware/client-ip');
+const { extractionBusy, runExtractionWorker } = require('../utils/extraction-worker');
 
 /**
  * POST to an upstream AI provider and normalize the outcome.
@@ -34,6 +37,9 @@ const DEFAULT_MODELS = {
     openai: 'gpt-6-luna'
 };
 const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
+const HTML_WORKER_PATH = path.join(__dirname, '..', 'utils', 'html-text-worker.mjs');
+const HTML_PARSE_TIMEOUT_MS = 10000;
+const HTML_PARSE_TIMED_OUT = 'Page parsing timed out';
 
 async function callProvider({ url, headers, body, timeoutMs = AI_PROVIDER_TIMEOUT_MS }) {
     try {
@@ -847,7 +853,7 @@ function createAIGenerationRoutes(options) {
     // ==================== URL EXTRACTION ROUTE ====================
 
     // undici Agent whose connections validate their own DNS answer (created on
-    // first use; undici is installed as a dependency of cheerio).
+    // first use).
     let urlFetchDispatcher = null;
 
     router.post('/extract-url', validateBody(extractUrlSchema), async (req, res) => {
@@ -891,22 +897,7 @@ function createAIGenerationRoutes(options) {
                 });
             }
 
-            // Dynamic import of cheerio
-            let cheerio;
-            try {
-                cheerio = require('cheerio');
-                if (!urlFetchDispatcher) {
-                    const { Agent } = require('undici');
-                    urlFetchDispatcher = new Agent({ connect: { lookup: createSafeLookup(isPrivateIP) } });
-                }
-            } catch (err) {
-                logger.warn('cheerio not installed for URL extraction');
-                return res.status(501).json({
-                    error: 'URL extraction not available',
-                    messageKey: 'error_url_extraction_not_available',
-                    message: 'Server does not have URL fetching capability.'
-                });
-            }
+            urlFetchDispatcher ??= new Agent({ connect: { lookup: createSafeLookup(isPrivateIP) } });
 
             // Fetch the URL with timeout, manual redirect handling, and SSRF
             // re-validation (DNS-resolved) on every hop.
@@ -1021,50 +1012,16 @@ function createAIGenerationRoutes(options) {
                 }
                 clearTimeout(timeoutId);
 
-                // Parse HTML and extract text
-                const $ = cheerio.load(html);
-
-                // Get the page title BEFORE removing elements
-                const title = $('title').first().text().trim() ||
-                             $('h1').first().text().trim() ||
-                             'Untitled';
-
-                // Remove script, style, nav, footer, and other non-content elements
-                $('script, style, nav, footer, header, aside, noscript, iframe, svg, form, button, input, select, textarea').remove();
-                $('.sidebar, .menu, .navigation, .nav, .comments, .advertisement, .ad, .ads, .share, .social, .related, .cookie, .popup, .modal').remove();
-
-                // Try to find the main content area
-                let mainContent = $('main, article, [role="main"], .content, .post, .entry, .article, #content, #main, #article').first();
-                if (mainContent.length === 0 || mainContent.text().trim().length < 100) {
-                    // Fall back to body if main content is too short
-                    mainContent = $('body');
+                if (extractionBusy()) {
+                    return res.status(503).json({ error: 'URL extraction busy, try again shortly', messageKey: 'error_rate_limited' });
                 }
 
-                // Extract text with better paragraph handling
-                // Replace block elements with newlines for better formatting
-                mainContent.find('p, div, h1, h2, h3, h4, h5, h6, li, br, tr').each((i, el) => {
-                    $(el).append('\n');
-                });
-
-                let text = mainContent.text();
-
-                // Clean up whitespace while preserving paragraph breaks
-                text = text
-                    .replace(/[ \t]+/g, ' ')           // Collapse horizontal whitespace
-                    .replace(/\n[ \t]+/g, '\n')        // Remove leading whitespace on lines
-                    .replace(/[ \t]+\n/g, '\n')        // Remove trailing whitespace on lines
-                    .replace(/\n{3,}/g, '\n\n')        // Max 2 consecutive newlines
-                    .trim();
-
+                const { text, title } = await runExtractionWorker(
+                    HTML_WORKER_PATH, { html }, HTML_PARSE_TIMEOUT_MS, HTML_PARSE_TIMED_OUT
+                );
                 const wordCount = text.split(/\s+/).filter(w => w.length > 0).length;
 
                 logger.info(`URL extracted: ${url}, ${wordCount} words, ${text.length} chars`);
-
-                // Debug: log first 200 chars if extraction seems to have failed
-                if (wordCount < 10) {
-                    logger.debug(`URL extraction low word count. First 200 chars: ${text.substring(0, 200)}`);
-                    logger.debug(`HTML length: ${html.length}, Body text length: ${$('body').text().length}`);
-                }
 
                 res.json({
                     text: text,
@@ -1075,7 +1032,7 @@ function createAIGenerationRoutes(options) {
             } catch (fetchError) {
                 clearTimeout(timeoutId);
 
-                if (fetchError.name === 'AbortError') {
+                if (fetchError.name === 'AbortError' || fetchError.message === HTML_PARSE_TIMED_OUT) {
                     return res.status(408).json({
                         error: 'Request timeout',
                         messageKey: 'error_url_timeout',
