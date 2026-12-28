@@ -135,7 +135,7 @@ function registerPlayerEvents(io, socket, options) {
             // host-join and previousPin instead.
             const game = gameSessionService.getGame(validated.pin);
             if (!game || game.gameState === 'pending-migration') {
-                socket.emit('error', { message: 'Game not found or not in reconnect state' });
+                socket.emit('error', { message: 'Game not found or not in reconnect state', messageKey: 'error_game_not_found' });
                 return;
             }
 
@@ -401,54 +401,44 @@ function registerPlayerEvents(io, socket, options) {
             // Handle host disconnect
             const hostedGame = gameSessionService.findGameByHost(socket.id);
             if (hostedGame) {
-                // Grace period for host: 30s before killing the game (only during active games)
-                if (hostedGame.gameState !== 'lobby') {
-                    hostedGame.hostDisconnectedAt = Date.now();
-                    hostedGame.hostDisconnected = true;
+                // Grace period for host: 30s before killing the game, in the lobby too
+                hostedGame.hostDisconnectedAt = Date.now();
+                hostedGame.hostDisconnected = true;
 
-                    // Notify players that host is temporarily disconnected
-                    io.to(`game-${hostedGame.pin}`).emit('host-disconnected', {
-                        graceMs: 30000
-                    });
+                // Notify players that host is temporarily disconnected
+                io.to(`game-${hostedGame.pin}`).emit('host-disconnected', {
+                    graceMs: 30000
+                });
 
-                    const timerId = setTimeout(() => {
-                        gameSessionService.clearHostDisconnectTimer(hostedGame.pin);
-                        // Only act if host hasn't reconnected
-                        if (hostedGame.hostDisconnected) {
-                            // Instead of deleting, transition to pending-migration
-                            // so players can be migrated if host creates a new game
-                            hostedGame.migrationSource = 'disconnect';
-                            // Nothing else tears this game down: without the expiry
-                            // callback the players' grace timers, their global-registry
-                            // entries and the host session all leak for the life of
-                            // the process (getSessionByHostSocket is a linear scan run
-                            // twice per join, so joins get slower with every leak).
-                            gameSessionService.setPendingMigration(hostedGame, io, (expiredGame) => {
-                                playerManagementService.releaseGamePlayers(expiredGame);
-                                const hostSession = playerManagementService.getSessionByHostSocket(socket.id);
-                                if (hostSession) {
-                                    playerManagementService.destroySession(hostSession.hostSessionId);
-                                }
-                            });
+                const timerId = setTimeout(() => {
+                    gameSessionService.clearHostDisconnectTimer(hostedGame.pin);
+                    // Only act if host hasn't reconnected
+                    if (hostedGame.hostDisconnected) {
+                        // Instead of deleting, transition to pending-migration
+                        // so players can be migrated if host creates a new game
+                        hostedGame.migrationSource = 'disconnect';
+                        // Nothing else tears this game down: without the expiry
+                        // callback the players' grace timers, their global-registry
+                        // entries and the host session all leak for the life of
+                        // the process (getSessionByHostSocket is a linear scan run
+                        // twice per join, so joins get slower with every leak).
+                        gameSessionService.setPendingMigration(hostedGame, io, (expiredGame) => {
+                            playerManagementService.releaseGamePlayers(expiredGame);
+                            const hostSession = playerManagementService.getSessionByHostSocket(socket.id);
+                            if (hostSession) {
+                                playerManagementService.destroySession(hostSession.hostSessionId);
+                            }
+                        });
 
-                            // Notify players that host is preparing a new game
-                            io.to(`game-${hostedGame.pin}`).emit('host-preparing-new-game', { graceMs: 120000 });
+                        // Notify players that host is preparing a new game
+                        io.to(`game-${hostedGame.pin}`).emit('host-preparing-new-game', { graceMs: 120000 });
 
-                            logger.info(`Game ${hostedGame.pin} transitioned to pending-migration after host disconnect`);
-                        }
-                    }, 30000);
-                    gameSessionService.setHostDisconnectTimer(hostedGame.pin, timerId);
+                        logger.info(`Game ${hostedGame.pin} transitioned to pending-migration after host disconnect`);
+                    }
+                }, 30000);
+                gameSessionService.setHostDisconnectTimer(hostedGame.pin, timerId);
 
-                    logger.info(`Host disconnected from game ${hostedGame.pin} — 30s grace period started`);
-                } else {
-                    // In lobby: release the host session (grace timer when it has
-                    // captured devices) and delete the game.
-                    releaseHostSession(playerManagementService.getSessionByHostSocket(socket.id));
-
-                    // Still clean up the game immediately
-                    playerManagementService.handleHostDisconnect(hostedGame, io);
-                    gameSessionService.deleteGame(hostedGame.pin);
-                }
+                logger.info(`Host disconnected from game ${hostedGame.pin} — 30s grace period started`);
             } else {
                 // host-starting-new-game cleared the game's hostId, so a host that
                 // went back to the menu hosts no game but still owns its session.

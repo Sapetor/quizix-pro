@@ -391,6 +391,13 @@ describe('GameSessionService — cleanupOrphanedGames', () => {
         expect(svc.games.has(game.pin)).toBe(true);
     });
 
+    test('keeps an empty lobby whose host is within the grace period', () => {
+        const game = svc.createGame('host-1', sampleQuiz());
+        game.hostDisconnected = true;
+        svc.cleanupOrphanedGames(makeIo());
+        expect(svc.games.has(game.pin)).toBe(true);
+    });
+
     test('never touches a game in pending-migration', () => {
         const io = makeIo();
         const game = svc.createGame('host-1', sampleQuiz());

@@ -67,3 +67,13 @@ test('a page with no saved session stores none', () => {
     window.dispatchEvent(new Event('pagehide'));
     expect(sessionStorage.getItem(KEY)).toBeNull();
 });
+
+// Wi-Fi off closes the socket here at once, but the server can take over two
+// minutes to notice, so only the server knows whether the host is still in time.
+test('a host asks for the game back however long the outage was', () => {
+    const { socket } = setup();
+    sessionStorage.setItem('quizix_host_reconnect', JSON.stringify({ pin: '123456', token: 'secret', savedAt: Date.now() - 60000 }));
+    socket.manager['reconnect'](1);
+    expect(socket.emits).toEqual([{ event: 'host-rejoin', data: { pin: '123456', token: 'secret' } }]);
+    expect(sessionStorage.getItem('quizix_host_reconnect')).toBeNull();
+});

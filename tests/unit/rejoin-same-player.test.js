@@ -576,10 +576,43 @@ describe('connection lost in the lobby', () => {
         expect(names(game)).toEqual(['Bo', 'Cy']);
     });
 
-    it('leaves no timer behind when the host closes the lobby', () => {
-        const { game, io, playerManagementService } = dropped();
-        expect(playerManagementService.disconnectTimers.size).toBe(1);
-        playerManagementService.handleHostDisconnect(game, io);
+});
+
+describe('host connection lost in the lobby', () => {
+    const lobby = () => {
+        ctx = setup();
+        const host = ctx.connect('host-sock');
+        const p1 = ctx.connect('p1');
+        ctx.join(p1, 'Al', crypto.randomUUID());
+        const drop = () => {
+            ctx.io.sockets.sockets.delete('host-sock');
+            host.handlers['disconnect']();
+        };
+        return { ...ctx, p1, drop };
+    };
+
+    it('keeps the lobby and its players, and the host can start the game', () => {
+        const { game, gameSessionService, connect, io, drop } = lobby();
+        drop();
+        jest.advanceTimersByTime(20000);
+        const back = connect('host-new');
+        back.handlers['host-rejoin']({ pin: game.pin, token: game.hostToken });
+        expect(last(back, 'host-rejoin-success')).toMatchObject({ gameState: 'lobby', players: [{ name: 'Al' }] });
+        jest.advanceTimersByTime(5 * 60 * 1000);
+        expect(gameSessionService.findGameByHost('host-new')).toBe(game);
+        gameSessionService.startGame(game, io);
+        expect(game.gameState).toBe('starting');
+    });
+
+    it('ends the game when the host stays away, with nothing saved and no timer left', () => {
+        const { game, gameSessionService, playerManagementService, io, p1, drop } = lobby();
+        drop();
+        jest.advanceTimersByTime(31000);
+        p1.handlers['disconnect'](); // a phone in its own grace period at the end
+        jest.advanceTimersByTime(119500);
+        expect(io.toEmits.some(e => e.event === 'game-ended')).toBe(true);
+        expect(gameSessionService.getGame(game.pin)).toBeUndefined();
         expect(playerManagementService.disconnectTimers.size).toBe(0);
+        expect(atomicWriteFile).not.toHaveBeenCalled();
     });
 });

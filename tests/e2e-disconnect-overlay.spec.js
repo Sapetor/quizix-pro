@@ -192,7 +192,6 @@ test.describe('Disconnect overlay and host reconnect bookkeeping', () => {
             // Nothing stored while connected.
             expect(await hostPage.evaluate(() => sessionStorage.getItem('quizix_host_reconnect'))).toBeNull();
 
-            const before = Date.now();
             await dropTransport(hostPage);
 
             // The disconnect handler may trail the transport close: poll.
@@ -201,8 +200,6 @@ test.describe('Disconnect overlay and host reconnect bookkeeping', () => {
             expect(stored.pin).toBe(pin);
             expect(typeof stored.token).toBe('string');
             expect(stored.token.length).toBeGreaterThan(0);
-            expect(stored.savedAt).toBeGreaterThanOrEqual(before - 1000);
-            expect(stored.savedAt).toBeLessThanOrEqual(Date.now());
 
             // Reconnect consumes the entry and host-rejoin restores the lobby.
             await hostPage.waitForFunction(() => sessionStorage.getItem('quizix_host_reconnect') === null, null, { timeout: 20000 });

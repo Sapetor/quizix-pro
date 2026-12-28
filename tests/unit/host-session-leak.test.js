@@ -160,6 +160,7 @@ describe('host session after host-starting-new-game and disconnect', () => {
             host.handlers['host-join']({ quiz: QUIZ });
             host.handlers['disconnect']();
         }
+        jest.advanceTimersByTime(30000 + 120000);
         expect(playerManagementService.hostSessions.size).toBe(0);
     });
 });

@@ -376,31 +376,6 @@ describe('PlayerManagementService', () => {
         });
     });
 
-    describe('handleHostDisconnect', () => {
-        test('should end game and notify players', () => {
-            const io = createMockIO();
-            const game = createMockGame('question');
-            game.endTime = null;
-
-            playerService.handleHostDisconnect(game, io);
-
-            expect(game.endQuestion).toHaveBeenCalled();
-            expect(game.cleanup).toHaveBeenCalled();
-            expect(io.emit).toHaveBeenCalledWith('game-ended', expect.objectContaining({
-                reason: 'Host disconnected'
-            }));
-        });
-
-        test('should save results if game was in progress', () => {
-            const io = createMockIO();
-            const game = createMockGame('question');
-
-            playerService.handleHostDisconnect(game, io);
-
-            expect(game.saveResults).toHaveBeenCalled();
-        });
-    });
-
     describe('handlePlayerNameChange', () => {
         test('should allow valid name change in lobby', () => {
             const socket = createMockSocket();

@@ -791,34 +791,6 @@ class PlayerManagementService {
     }
 
     /**
-   * Handle host disconnection
-   * @param {Object} game - Game instance
-   * @param {Object} io - Socket.IO instance
-   */
-    handleHostDisconnect(game, io) {
-        this.logger.info(`Host disconnected from game ${game.pin}`);
-
-        // End any active question
-        game.endQuestion();
-
-        // Save results if game was in progress
-        if (game.gameState === 'question' || game.gameState === 'finished') {
-            game.endTime = new Date().toISOString();
-            game.saveResults();
-        }
-
-        // Notify all players that game ended
-        io.to(`game-${game.pin}`).emit('game-ended', {
-            reason: 'Host disconnected'
-        });
-
-        this.releaseGamePlayers(game);
-
-        // Clean up game resources
-        game.cleanup();
-    }
-
-    /**
      * Drop every server-side reference to a game's players: the pending roster
      * broadcast, each player's disconnect grace timer, and their entries in the
      * global registry. Must run on every path that tears a game down, or the

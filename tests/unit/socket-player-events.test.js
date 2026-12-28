@@ -463,9 +463,9 @@ describe('player-events: disconnect', () => {
         expect(options.gameSessionService.cleanupOrphanedGames).toHaveBeenCalledWith(io);
     });
 
-    it('starts a host grace period during an active game', () => {
+    it.each(['lobby', 'question'])('starts a host grace period in state %s', (gameState) => {
         jest.useFakeTimers();
-        const hostedGame = { pin: '123456', gameState: 'question' };
+        const hostedGame = { pin: '123456', gameState };
         const { io, options, h } = setup();
         options.playerManagementService.getPlayer.mockReturnValue(null);
         options.gameSessionService.findGameByHost.mockReturnValue(hostedGame);
@@ -477,26 +477,11 @@ describe('player-events: disconnect', () => {
         expect(options.gameSessionService.setHostDisconnectTimer).toHaveBeenCalled();
     });
 
-    it('cleans up immediately when the host disconnects from the lobby', () => {
-        const hostedGame = { pin: '123456', gameState: 'lobby' };
+    // A host that went back to the menu hosts no game but still owns its session.
+    it('destroys the session of a host without a game when no devices are registered', () => {
         const { options, h } = setup();
         options.playerManagementService.getPlayer.mockReturnValue(null);
-        options.gameSessionService.findGameByHost.mockReturnValue(hostedGame);
-        options.playerManagementService.getSessionByHostSocket.mockReturnValue(null);
-
-        h['disconnect']();
-
-        expect(options.playerManagementService.handleHostDisconnect).toHaveBeenCalledWith(hostedGame, expect.anything());
-        expect(options.gameSessionService.deleteGame).toHaveBeenCalledWith('123456');
-    });
-
-    // Every anonymous host-join creates a host session; a lobby disconnect with
-    // no captured devices left it in hostSessions for the life of the process.
-    it('destroys the host session on a lobby disconnect when no devices are registered', () => {
-        const hostedGame = { pin: '123456', gameState: 'lobby' };
-        const { options, h } = setup();
-        options.playerManagementService.getPlayer.mockReturnValue(null);
-        options.gameSessionService.findGameByHost.mockReturnValue(hostedGame);
+        options.gameSessionService.findGameByHost.mockReturnValue(null);
         options.playerManagementService.getSessionByHostSocket.mockReturnValue({
             hostSessionId: 'hs-1', currentGamePin: '123456', playerRegistry: new Map()
         });
@@ -509,10 +494,9 @@ describe('player-events: disconnect', () => {
 
     it('keeps the host session under a grace timer when devices are registered', () => {
         jest.useFakeTimers();
-        const hostedGame = { pin: '123456', gameState: 'lobby' };
         const { options, h } = setup();
         options.playerManagementService.getPlayer.mockReturnValue(null);
-        options.gameSessionService.findGameByHost.mockReturnValue(hostedGame);
+        options.gameSessionService.findGameByHost.mockReturnValue(null);
         options.playerManagementService.getSessionByHostSocket.mockReturnValue({
             hostSessionId: 'hs-1', currentGamePin: '123456',
             playerRegistry: new Map([['dev-1', { name: 'Al', socketId: 'p1' }]])

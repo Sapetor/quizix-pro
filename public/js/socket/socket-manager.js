@@ -181,8 +181,7 @@ export class SocketManager {
                     try {
                         sessionStorage.setItem('quizix_host_reconnect', JSON.stringify({
                             pin: gameState.gamePin,
-                            token: this._hostToken || null,
-                            savedAt: Date.now()
+                            token: this._hostToken || null
                         }));
                     } catch (e) {
                         logger.warn('Failed to store host reconnection data:', e);
@@ -820,7 +819,7 @@ export class SocketManager {
             // Try host rejoin first
             try {
                 const hostData = JSON.parse(sessionStorage.getItem('quizix_host_reconnect') || 'null');
-                if (hostData?.pin && (Date.now() - hostData.savedAt) < 30000) {
+                if (hostData?.pin) { // the server decides whether it is still in time
                     this.socket.emit('host-rejoin', { pin: hostData.pin, token: hostData.token });
                     sessionStorage.removeItem('quizix_host_reconnect');
                     return;

@@ -7,10 +7,9 @@
  * are jest mocks.
  *
  * The host-leave-game handler was removed: no client emitted it, and the
- * teardown it ran (handleHostDisconnect -> releaseGamePlayers, then deleteGame)
- * now runs on the live host-disconnect path. That teardown is asserted by
- * socket-player-events.test.js, 'cleans up immediately when the host
- * disconnects from the lobby'.
+ * teardown it ran (releaseGamePlayers, then deleteGame) now runs when a
+ * disconnected host stays away. That is asserted by rejoin-same-player.test.js,
+ * 'host connection lost in the lobby'.
  */
 
 const { registerGameEvents } = require('../../socket/game-events');

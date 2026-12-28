@@ -316,7 +316,8 @@ class GameSessionService {
    */
     cleanupOrphanedGames(io) {
         this.games.forEach((game, pin) => {
-            if (game.gameState === 'pending-migration') return;
+            // Both have their own timer
+            if (game.gameState === 'pending-migration' || game.hostDisconnected) return;
             if (game.players.size === 0 && game.gameState === 'lobby') {
                 const hostSocket = io.sockets.sockets.get(game.hostId);
                 if (!hostSocket) {

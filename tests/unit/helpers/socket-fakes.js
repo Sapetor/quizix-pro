@@ -102,7 +102,6 @@ function createOptions(overrides = {}) {
             handlePlayerNameChange: jest.fn(() => ({ success: true })),
             handlePlayerRejoin: jest.fn(() => ({ success: true })),
             handlePlayerDisconnect: jest.fn(),
-            handleHostDisconnect: jest.fn(),
             migratePlayersToGame: jest.fn(() => 0),
             getSessionByHostSocket: jest.fn(),
             unregisterDevice: jest.fn(),
